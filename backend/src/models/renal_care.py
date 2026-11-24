@@ -358,3 +358,27 @@ class HealthEducationSourceRule(Base):
     updated_by_user_id = Column(GUID(), ForeignKey('users.id'), nullable=True)
     created_at = Column(DateTime, default=datetime.now)
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class GraphIngestJob(Base):
+    # 目的：保存 approved 內容入圖譜作業與覆核狀態。
+    # 為什麼：圖譜入庫失敗需要可追溯錯誤與人工覆核佇列，不可直接丟失。
+    __tablename__ = 'graph_ingest_jobs'
+    __table_args__ = {'extend_existing': True}
+
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    source_type = Column(String(64), nullable=False)
+    source_id = Column(String(64), nullable=False)
+    status = Column(
+        Enum('queued', 'success', 'review_required', 'failed', name='graph_ingest_job_status_enum'),
+        nullable=False,
+        default='queued',
+    )
+    error_code = Column(String(80), nullable=True)
+    error_message = Column(Text, nullable=True)
+    source_snapshot = Column(JSON, default=dict)
+    extracted_payload = Column(JSON, default=dict)
+    validated_payload = Column(JSON, default=dict)
+    cypher_statements = Column(JSON, default=list)
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)

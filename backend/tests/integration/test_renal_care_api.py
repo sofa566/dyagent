@@ -3,7 +3,15 @@ from __future__ import annotations
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
-from src.models import Conversation, LineChannelSession, LineMessage, MonitoringRecord, RenalPatient
+from src.models import (
+    Conversation,
+    LineChannelSession,
+    LineMessage,
+    MonitoringRecord,
+    MonitoringReminderDeliveryLog,
+    MonitoringReminderJob,
+    RenalPatient,
+)
 from src.services.monitoring_reminder_service import monitoring_reminder_service
 
 
@@ -224,6 +232,7 @@ def test_renal_management_crud_and_search(client, admin_token):
             'tel_no': '0912345678',
             'id_card': 'Z123456789',
             'med_history': '高血壓病史',
+            'is_diabetic': True,
             'line_user_id': 'U_P888',
         },
     )
@@ -236,6 +245,8 @@ def test_renal_management_crud_and_search(client, admin_token):
     assert list_response.status_code == 200
     items = list_response.json().get('items') or []
     assert any(item.get('id') == 'P888' for item in items)
+    created_item = next(item for item in items if item.get('id') == 'P888')
+    assert bool(created_item.get('is_diabetic')) is True
 
     update_response = client.put(
         '/api/renals/P888',
@@ -245,6 +256,7 @@ def test_renal_management_crud_and_search(client, admin_token):
             'tel_no': '0999888777',
             'id_card': 'Z123456789',
             'med_history': '高血壓、糖尿病',
+            'is_diabetic': False,
         },
     )
     assert update_response.status_code == 200
@@ -258,6 +270,7 @@ def test_renal_management_crud_and_search(client, admin_token):
     assert any(item.get('name') == '測試病患二號' for item in by_tel_items)
     updated_item = next(item for item in by_tel_items if item.get('name') == '測試病患二號')
     assert str(updated_item.get('line_user_id') or '') == 'U_P888'
+    assert bool(updated_item.get('is_diabetic')) is False
 
     delete_response = client.delete('/api/renals/P888', headers={'Authorization': f'Bearer {admin_token}'})
     assert delete_response.status_code == 200
@@ -317,6 +330,7 @@ def test_monitoring_compliance_and_dispatch_reminder(client, db, admin_token, ag
     )
     assert reminder_message is not None
     assert '格式範例' in str(getattr(reminder_message, 'content', '') or '')
+    assert '心跳' in str(getattr(reminder_message, 'content', '') or '')
 
     with patch.object(monitoring_reminder_service, '_push_line_message', new=AsyncMock(return_value=None)):
         second_dispatch_response = client.post(
@@ -390,6 +404,38 @@ def test_monitoring_compliance_marks_unverified_line_user_id_as_unbound_when_pho
     items = compliance_response.json().get('patients') or []
     patient_item = next(item for item in items if item.get('patient_id') == 'P041')
     assert patient_item.get('line_user_bound') is False
+
+
+def test_monitoring_reminder_dispatch_skips_disabled_patient_with_reason(client, db, admin_token):
+    # 目的：驗證停用腎友不會發送提醒，並留下 skipped 原因。
+    # 為什麼：封鎖 LINE 後應停止發送，且需要可稽核的略過紀錄。
+    patient = _create_demo_patient(db, patient_code='P042', line_user_id='U_RENAL_PATIENT_042')
+    patient.enabled = False
+    db.add(patient)
+    db.commit()
+
+    with patch.object(monitoring_reminder_service, '_push_line_message', new=AsyncMock(return_value=None)) as push_mock:
+        dispatch_response = client.post(
+            '/api/monitoring-compliance/reminders/dispatch',
+            headers={'Authorization': f'Bearer {admin_token}'},
+            json={'date': datetime.now().date().isoformat(), 'window': 'MORNING'},
+        )
+
+    assert dispatch_response.status_code == 200
+    payload = dispatch_response.json()
+    assert int(payload.get('sent') or 0) == 0
+    assert int(payload.get('skipped') or 0) >= 1
+    assert push_mock.await_count == 0
+
+    latest_log = (
+        db.query(MonitoringReminderDeliveryLog)
+        .filter(MonitoringReminderDeliveryLog.patient_id == patient.id)
+        .order_by(MonitoringReminderDeliveryLog.created_at.desc())
+        .first()
+    )
+    assert latest_log is not None
+    assert str(latest_log.delivery_status or '') == 'skipped'
+    assert '病患已停用' in str(latest_log.detail or '')
 
 
 def test_monitoring_backfill_api_creates_records_from_split_messages(client, db, admin_token, agent):
@@ -500,3 +546,91 @@ def test_monitoring_reminder_policy_and_logs_api(client, db, admin_token):
     summary = logs_response.json().get('summary') or {}
     assert 'total_jobs' in summary
     assert 'sent' in summary
+
+
+def test_monitoring_reminder_policy_update_is_effective_and_not_overwritten(client, db, admin_token):
+    # 目的：驗證 Policy 修改後會持續生效，不會在讀取時被自動覆蓋。
+    # 為什麼：提醒文案需由營運維護，若每次載入都被還原，後台操作無法落地。
+    _create_demo_patient(db, patient_code='P033', line_user_id='U_RENAL_PATIENT_033')
+
+    policies_response = client.get(
+        '/api/monitoring-compliance/reminders/policies',
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    assert policies_response.status_code == 200
+    morning_policy = next(policy for policy in (policies_response.json().get('policies') or []) if policy.get('window') == 'MORNING')
+
+    custom_template = '{patient_name} 請完成{window}回報：血壓、心跳、體重。'
+    update_response = client.put(
+        f"/api/monitoring-compliance/reminders/policies/{morning_policy.get('id')}",
+        headers={'Authorization': f'Bearer {admin_token}'},
+        json={
+            'enabled': False,
+            'requires_glucose_for_diabetic': True,
+            'message_template': custom_template,
+        },
+    )
+    assert update_response.status_code == 200
+
+    policies_after_response = client.get(
+        '/api/monitoring-compliance/reminders/policies',
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    assert policies_after_response.status_code == 200
+    morning_policy_after = next(policy for policy in (policies_after_response.json().get('policies') or []) if policy.get('window') == 'MORNING')
+    assert bool(morning_policy_after.get('enabled')) is False
+    assert str(morning_policy_after.get('message_template') or '') == custom_template
+
+    dispatch_response = client.post(
+        '/api/monitoring-compliance/reminders/dispatch',
+        headers={'Authorization': f'Bearer {admin_token}'},
+        json={'date': datetime.now().date().isoformat(), 'window': 'MORNING', 'force': False},
+    )
+    assert dispatch_response.status_code == 200
+    dispatch_payload = dispatch_response.json()
+    assert int(dispatch_payload.get('scheduled') or 0) == 0
+    assert int(dispatch_payload.get('sent') or 0) == 0
+
+
+def test_monitoring_reminder_dispatch_always_contains_pulse_when_policy_is_legacy(client, db, admin_token):
+    # 目的：驗證舊版 policy 文字仍會在派送時補上心跳項目。
+    # 為什麼：營運可能沿用「血壓、體重」舊模板，系統需保證最終提醒不遺漏心跳。
+    _create_demo_patient(db, patient_code='P034', line_user_id='U_RENAL_PATIENT_034')
+
+    policies_response = client.get(
+        '/api/monitoring-compliance/reminders/policies',
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    assert policies_response.status_code == 200
+    morning_policy = next(policy for policy in (policies_response.json().get('policies') or []) if policy.get('window') == 'MORNING')
+
+    update_response = client.put(
+        f"/api/monitoring-compliance/reminders/policies/{morning_policy.get('id')}",
+        headers={'Authorization': f'Bearer {admin_token}'},
+        json={
+            'enabled': True,
+            'requires_glucose_for_diabetic': True,
+            'message_template': '{patient_name} 您好，請完成{window}回報：血壓、體重。格式範例：血壓 128/76、體重 63.4kg',
+        },
+    )
+    assert update_response.status_code == 200
+
+    with patch.object(monitoring_reminder_service, '_push_line_message', new=AsyncMock(return_value=None)):
+        dispatch_response = client.post(
+            '/api/monitoring-compliance/reminders/dispatch',
+            headers={'Authorization': f'Bearer {admin_token}'},
+            json={'date': datetime.now().date().isoformat(), 'window': 'MORNING', 'force': True},
+        )
+    assert dispatch_response.status_code == 200
+
+    reminder_job = (
+        db.query(MonitoringReminderJob)
+        .filter(MonitoringReminderJob.window == 'MORNING')
+        .order_by(MonitoringReminderJob.created_at.desc())
+        .first()
+    )
+    assert reminder_job is not None
+    reminder_text = str((reminder_job.payload if isinstance(reminder_job.payload, dict) else {}).get('message') or '')
+    assert '血壓' in reminder_text
+    assert '心跳' in reminder_text
+    assert '體重' in reminder_text

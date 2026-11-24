@@ -155,3 +155,12 @@ OPENAI_API_KEY=...
 - 後端 API：http://127.0.0.1:8000
 - 前端：http://127.0.0.1:5173
 - API 文件：http://127.0.0.1:8000/docs
+
+## Health Stack
+
+- typecheck: cd backend && ~/.local/bin/mypy src
+- lint: cd backend && ruff check .
+- test: cd backend && pytest
+- deadcode: cd backend && ~/.local/bin/vulture src tests
+- shell: ~/.local/bin/shellcheck ./*.sh ./tools/*.sh ./systemd/*.sh
+- gbrain: none

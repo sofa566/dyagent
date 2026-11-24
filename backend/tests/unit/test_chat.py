@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
+from src.api.routes import chat as chat_routes
 from src.models import (
     ChatAttachment,
     Conversation,
@@ -11,6 +12,13 @@ from src.models import (
     SkillInteraction,
 )
 from src.models.events import EventPart
+from src.services.graphrag.models import (
+    GraphAnswerResult,
+    GraphQueryTrace,
+    GuardrailDecision,
+    IntentAnalysis,
+    PatientContextSummary,
+)
 
 
 class TestChat:
@@ -40,6 +48,31 @@ class TestChat:
             params={'message': ''},
         )
         assert response.status_code == 400
+
+    def test_chat_stream_renal_agent_uses_graphrag_pipeline(self, client, admin_user, admin_token, agent, monkeypatch):
+        monkeypatch.setattr(chat_routes.settings, 'LINE_RENAL_COMPANION_AGENT_ID', str(agent.id))
+        monkeypatch.setattr(chat_routes.settings, 'LINE_RENAL_COMPANION_AGENT_NAME', '')
+        monkeypatch.setattr(
+            chat_routes.renal_graphrag_service,
+            'answer_question',
+            lambda **_kwargs: GraphAnswerResult(
+                answer_text='根據腎友知識圖譜整理如下：\n- 測試回答',
+                trace=GraphQueryTrace(ok=True, hit_count=1, intent_analysis=IntentAnalysis()),
+                rows=[{'advice': '測試回答'}],
+                patient_context=PatientContextSummary(display_name='測試病患'),
+                guardrail_decision=GuardrailDecision(blocked=False),
+            ),
+        )
+
+        response = client.get(
+            f'/api/agents/{agent.id}/chat/stream',
+            headers={'Authorization': f'Bearer {admin_token}'},
+            params={'message': '洗腎可以吃香蕉嗎'},
+        )
+
+        assert response.status_code == 200
+        assert '腎友知識圖譜' in response.text
+        assert '"type":"done"' in response.text
 
 
 class TestConversations:

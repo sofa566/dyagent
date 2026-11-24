@@ -186,6 +186,9 @@
     <section class="reminder-panel" style="margin-top: 12px;">
       <h3 class="panel-title">Policy 管理</h3>
       <div id="schedule-meta" class="muted-note">排程時間載入中...</div>
+      <div class="muted-note" style="margin-top:6px;">
+        文字框內顯示目前實際會送出的提醒內容，可直接修改並儲存。
+      </div>
       <div id="policy-list" class="policy-list" style="margin-top:10px;"></div>
     </section>
   </main>
@@ -317,6 +320,26 @@
     }
 
     function renderPolicyList() {
+      function normalizeReminderTemplateText(rawTemplate) {
+        const sourceText = String(rawTemplate || '').trim();
+        if (!sourceText) return sourceText;
+        return sourceText
+          .replaceAll('血壓、體重', '血壓、心跳、體重')
+          .replaceAll('血壓 128/76、體重 63.4kg', '血壓 128/76、心跳 72 次/分、體重 63.4kg');
+      }
+
+      function getPolicyEditorText(policy) {
+        const rawTemplate = String(policy.message_template || '').trim();
+        const windowLabel = policy.window === 'MORNING' ? '早晨' : '晚間';
+        const fallbackTemplate = '{patient_name} 您好，請完成{window}回報：血壓、心跳、體重{glucose_hint}。格式範例：血壓 128/76、心跳 72 次/分、體重 63.4kg{glucose_example}';
+        const sourceTemplate = normalizeReminderTemplateText(rawTemplate || fallbackTemplate);
+        return sourceTemplate
+          .replaceAll('{patient_name}', '腎友')
+          .replaceAll('{window}', windowLabel)
+          .replaceAll('{glucose_hint}', '')
+          .replaceAll('{glucose_example}', '');
+      }
+
       const listElement = document.getElementById('policy-list');
       if (!state.policies.length) {
         listElement.innerHTML = '<div class="muted-note">目前沒有 policy。</div>';
@@ -333,7 +356,7 @@
             <label><input type="checkbox" data-field="requires_glucose_for_diabetic" ${policy.requires_glucose_for_diabetic ? 'checked' : ''}> 糖友需血糖</label>
           </div>
           <div class="filters" style="display:block;">
-            <textarea data-field="message_template">${escapeHtml(policy.message_template || '')}</textarea>
+            <textarea data-field="message_template">${escapeHtml(getPolicyEditorText(policy))}</textarea>
           </div>
           <button class="btn btn-primary" data-action="save-policy">儲存 Policy</button>
         </div>

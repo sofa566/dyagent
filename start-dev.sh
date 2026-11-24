@@ -22,7 +22,7 @@ load_backend_env() {
 }
 
 echo "[info] starting dependencies..."
-docker compose up -d postgres redis qdrant
+docker compose up -d neo4j postgres redis qdrant laya-serve
 
 "$ROOT/restart-backend.sh"
 

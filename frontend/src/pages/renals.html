@@ -74,10 +74,15 @@
       <div class="search-row">
         <select id="search-field" class="command-select">
           <option value="name">姓名</option>
+          <option value="diagnosis">診斷</option>
           <option value="tel_no">手機號碼</option>
           <option value="id_card">身份證號</option>
         </select>
         <input id="search-keyword" class="command-input" type="text" placeholder="請輸入查詢內容">
+        <label style="display:inline-flex;align-items:center;gap:6px;color:var(--text-secondary);font-size:14px;">
+          <input id="show-all-items" type="checkbox">
+          全部顯示
+        </label>
         <button id="btn-search" class="btn search-btn" type="button">查詢</button>
       </div>
     </div>
@@ -91,7 +96,7 @@
         <table style="margin:0;">
           <thead style="position:sticky;top:0;background:var(--bg-color);z-index:1;">
             <tr>
-              <th>ID</th><th>姓名</th><th>手機電話</th><th>身份證號碼</th><th>病史</th><th>操作</th>
+              <th>ID</th><th>姓名</th><th>診斷</th><th>啟用狀態</th><th>糖尿病</th><th>手機電話</th><th>身份證號碼</th><th>病史</th><th>操作</th>
             </tr>
           </thead>
           <tbody id="renal-list-body"></tbody>
@@ -116,6 +121,29 @@
         <div class="form-group">
           <label for="field-tel">tel_no 手機電話</label>
           <input id="field-tel" type="text" maxlength="32" placeholder="0911222333">
+        </div>
+        <div class="form-group">
+          <label for="field-is-diabetic">is_diabetic 是否糖尿病</label>
+          <select id="field-is-diabetic">
+            <option value="false">否</option>
+            <option value="true">是</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="field-enabled">enabled 是否啟用</label>
+          <select id="field-enabled">
+            <option value="true">啟用</option>
+            <option value="false">停用</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="field-diagnosis">diagnosis 診斷</label>
+          <select id="field-diagnosis">
+            <option value="">未填寫</option>
+            <option value="慢性腎臟病">慢性腎臟病</option>
+            <option value="血液透析">血液透析</option>
+            <option value="腹膜透析">腹膜透析</option>
+          </select>
         </div>
         <div class="form-group">
           <label for="field-id-card">id_card 身份證號碼</label>
@@ -157,6 +185,7 @@
       deletingItem: null,
       searchField: 'name',
       keyword: '',
+      includeDisabled: false,
     };
 
     async function ensureRenalPagePermission() {
@@ -180,6 +209,9 @@
       document.getElementById('field-id').disabled = false;
       document.getElementById('field-name').value = '';
       document.getElementById('field-tel').value = '';
+      document.getElementById('field-is-diabetic').value = 'false';
+      document.getElementById('field-enabled').value = 'true';
+      document.getElementById('field-diagnosis').value = '';
       document.getElementById('field-id-card').value = '';
       document.getElementById('field-med-history').value = '';
       document.getElementById('renal-modal-title').textContent = '新建腎友';
@@ -192,12 +224,20 @@
     }
 
     function openEditModal(item) {
+      const diagnosisSelect = document.getElementById('field-diagnosis');
+      const diagnosisValue = String(item.diagnosis || '');
+      if (diagnosisValue && !Array.from(diagnosisSelect.options).some((option) => option.value === diagnosisValue)) {
+        diagnosisSelect.add(new Option(diagnosisValue, diagnosisValue));
+      }
       state.editingItemId = String(item.id || '');
       document.getElementById('field-id-origin').value = state.editingItemId;
       document.getElementById('field-id').value = state.editingItemId;
       document.getElementById('field-id').disabled = true;
       document.getElementById('field-name').value = String(item.name || '');
       document.getElementById('field-tel').value = String(item.tel_no || '');
+      document.getElementById('field-is-diabetic').value = item.is_diabetic ? 'true' : 'false';
+      document.getElementById('field-enabled').value = item.enabled ? 'true' : 'false';
+      diagnosisSelect.value = diagnosisValue;
       document.getElementById('field-id-card').value = String(item.id_card || '');
       document.getElementById('field-med-history').value = String(item.med_history || '');
       document.getElementById('renal-modal-title').textContent = '編輯腎友';
@@ -212,13 +252,16 @@
 
     function renderList() {
       if (!state.items.length) {
-        listBodyEl.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);">沒有腎友資料</td></tr>';
+        listBodyEl.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-secondary);">沒有腎友資料</td></tr>';
         return;
       }
       listBodyEl.innerHTML = state.items.map((item) => `
         <tr>
           <td class="mono-id">${item.id || '-'}</td>
           <td>${item.name || '-'}</td>
+          <td>${item.diagnosis || '-'}</td>
+          <td>${item.enabled ? '啟用' : '停用'}</td>
+          <td>${item.is_diabetic ? '是' : '否'}</td>
           <td>${item.tel_no || '-'}</td>
           <td>${item.id_card || '-'}</td>
           <td class="cell-wrap">${item.med_history || '-'}</td>
@@ -236,6 +279,7 @@
       const query = new URLSearchParams();
       query.set('search_field', state.searchField);
       query.set('keyword', state.keyword);
+      query.set('include_disabled', state.includeDisabled ? 'true' : 'false');
       const response = await api.get(`/renals?${query.toString()}`);
       state.items = Array.isArray(response.items) ? response.items : [];
       renderList();
@@ -246,6 +290,9 @@
         id: String(document.getElementById('field-id').value || '').trim(),
         name: String(document.getElementById('field-name').value || '').trim(),
         tel_no: String(document.getElementById('field-tel').value || '').trim(),
+        is_diabetic: String(document.getElementById('field-is-diabetic').value || '').trim() === 'true',
+        enabled: String(document.getElementById('field-enabled').value || '').trim() === 'true',
+        diagnosis: String(document.getElementById('field-diagnosis').value || '').trim(),
         id_card: String(document.getElementById('field-id-card').value || '').trim(),
         med_history: String(document.getElementById('field-med-history').value || '').trim(),
       };
@@ -296,6 +343,11 @@
     document.getElementById('btn-search').addEventListener('click', async () => {
       state.searchField = String(document.getElementById('search-field').value || 'name');
       state.keyword = String(document.getElementById('search-keyword').value || '').trim();
+      state.includeDisabled = !!document.getElementById('show-all-items').checked;
+      await loadItems();
+    });
+    document.getElementById('show-all-items').addEventListener('change', async () => {
+      state.includeDisabled = !!document.getElementById('show-all-items').checked;
       await loadItems();
     });
     document.getElementById('renal-form').addEventListener('submit', async (event) => {

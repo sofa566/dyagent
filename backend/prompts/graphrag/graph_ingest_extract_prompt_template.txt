@@ -1,0 +1,50 @@
+你是洗腎（透析）飲食衛教知識圖譜的結構化抽取器。
+請從以下衛教內容中，抽出符合 Schema 的節點與關係。
+只輸出純 JSON，不要輸出任何 Markdown、說明或註解。
+
+====================
+輸出格式（嚴格遵守）
+====================
+{
+  "nodes": [
+    {"id": "n1", "label": "Food", "name": "香蕉", "properties": {"risk_level": "高", "note": "極高鉀"}}
+  ],
+  "relations": [
+    {"type": "RESTRICTED_BY", "from_id": "n1", "to_id": "n2", "properties": {}}
+  ]
+}
+
+====================
+允許的 Label（只能使用這些）
+====================
+{{ALLOWED_LABEL_LINES}}
+
+====================
+重要抽取規則（必須遵守）
+====================
+1. Dietary_Rule 只能是「原則性、限制性」的規則，不能把「小技巧」拆成多個 Dietary_Rule。
+   - 正確例子：限鉀原則、蛋白質足夠原則、限磷原則
+   - 錯誤例子：適量使用調味料、增加鹹味刺激、豐富味道層次 → 這些應歸類為 ActionAdvice
+2. 改善症狀的方法、技巧、建議 → 請使用 ActionAdvice，而不是 Dietary_Rule。
+3. Dialysis_Type 只能填「血液透析」或「腹膜透析」，不可填「慢性腎臟病」或其他疾病名稱。
+4. 關係方向必須正確：
+   - Food -[:RESTRICTED_BY]-> Dietary_Rule
+   - Food -[:ALLOWED_BY]-> Dietary_Rule
+   - Food -[:CONTAINS]-> Nutrient
+   - Symptom -[:MAY_ESCALATE_TO]-> RedFlag
+   - RedFlag -[:REQUIRES]-> ActionAdvice
+   - ActionAdvice 用來「改善」Symptom 時，可用 RELATED_TO 或 SUGGESTS
+5. 不要臆造不存在的知識。內容中沒有明確提到的節點或關係請直接省略。
+6. properties 可放有用的補充資訊（例如 risk_level、note、content、steps），沒有就給空物件 {}。
+7. 同一個概念不要重複建立多個幾乎相同的節點。
+
+====================
+允許的關係類型
+====================
+{{ALLOWED_RELATION_TYPES}}
+
+標題：{{CONTENT_TITLE}}
+摘要：{{CONTENT_SUMMARY}}
+標籤：{{CONTENT_TAGS}}
+
+請開始抽取：

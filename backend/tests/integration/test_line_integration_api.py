@@ -258,6 +258,18 @@ def test_line_webhook_auto_binds_existing_renal_patient(client, admin_token, age
             ]
         },
     )
+    client.post(
+        '/api/line/webhook',
+        json={
+            'events': [
+                {
+                    'type': 'message',
+                    'source': {'type': 'user', 'userId': 'U_LINE_BIND_001'},
+                    'message': {'id': 'bind-004', 'type': 'text', 'text': '否'},
+                }
+            ]
+        },
+    )
 
     sessions_response = client.get('/api/line/sessions?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
     sessions = sessions_response.json().get('sessions') or []
@@ -331,7 +343,7 @@ def test_line_webhook_monitoring_report_replies_and_saves_record(client, admin_t
                         'type': 'message',
                         'source': {'type': 'user', 'userId': 'U_LINE_REPORT_001'},
                         'replyToken': 'reply-report-001',
-                        'message': {'id': 'report-001', 'type': 'text', 'text': '血壓 128/76 體重 63.4'},
+                        'message': {'id': 'report-001', 'type': 'text', 'text': '128/76 72次/分 63.4kg'},
                     }
                 ]
             },
@@ -345,15 +357,15 @@ def test_line_webhook_monitoring_report_replies_and_saves_record(client, admin_t
         headers={'Authorization': f'Bearer {admin_token}'},
     )
     messages = messages_response.json().get('messages') or []
-    assert any('收到你的血壓128/76，體重 63.4kg，紀錄完成。' in str(message.get('content') or '') for message in messages)
+    assert any('收到你的血壓128/76，心跳 72 次/分，體重 63.4kg，紀錄完成。' in str(message.get('content') or '') for message in messages)
 
     record_count = db.query(MonitoringRecord).count()
     assert record_count >= 1
 
 
-def test_line_webhook_monitoring_report_supports_bp_with_plain_weight(client, admin_token, agent, db, monkeypatch):
-    # 目的：驗證「114/74，70.9」格式可直接入庫。
-    # 為什麼：病患常以逗號分隔的簡寫回報，需避免被誤判為非結構資料。
+def test_line_webhook_monitoring_report_requires_weight_unit_and_pulse_unit(client, admin_token, agent, db, monkeypatch):
+    # 目的：驗證回報需符合明確單位格式（心跳含次、體重含kg/公斤）。
+    # 為什麼：避免一般問答或裸數字被誤判成量測資料。
     monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_WEBHOOK_VERIFY_SIGNATURE', False)
     monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_CHANNEL_ACCESS_TOKEN', 'line-test-token')
     monkeypatch.setattr(line_integration.line_onboarding_service, 'should_skip_event', AsyncMock(return_value=False))
@@ -394,11 +406,289 @@ def test_line_webhook_monitoring_report_supports_bp_with_plain_weight(client, ad
         headers={'Authorization': f'Bearer {admin_token}'},
     )
     messages = messages_response.json().get('messages') or []
-    assert any('收到你的血壓114/74，體重 70.9kg，紀錄完成。' in str(message.get('content') or '') for message in messages)
+    assert any('已收到部分資料，還缺 心跳, 體重。請補上後我會立即完成紀錄。' in str(message.get('content') or '') for message in messages)
 
     saved_records = db.query(MonitoringRecord).all()
-    assert len(saved_records) >= 1
-    assert float((saved_records[0].measurements or {}).get('weight_kg') or 0) == 70.9
+    assert len(saved_records) == 0
+
+
+def test_line_webhook_plain_number_should_return_unrecognized_input_prompt(client, admin_token, agent, db, monkeypatch):
+    # 目的：驗證純數字訊息不會落入一般問答，而是回覆無法辨識。
+    # 為什麼：病患常在缺欄位提示後補單一數字，若無單位不可擅自推論心跳或體重。
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_WEBHOOK_VERIFY_SIGNATURE', False)
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_CHANNEL_ACCESS_TOKEN', 'line-test-token')
+    monkeypatch.setattr(line_integration.line_onboarding_service, 'should_skip_event', AsyncMock(return_value=False))
+
+    db.add(
+        RenalPatient(
+            patient_code='P206',
+            display_name='純數字補值腎友',
+            tel_no='0911999000',
+            line_user_id='U_LINE_REPORT_007',
+            enabled=True,
+            is_diabetic=False,
+            dry_weight_kg=62.0,
+        )
+    )
+    db.commit()
+
+    with (
+        patch.object(line_integration, '_reply_line_message', new=AsyncMock(return_value=None)),
+        patch.object(line_integration, '_allow_message_by_laya_scope', return_value=False),
+        patch.object(line_integration, '_build_graphrag_reply', return_value='不應出現的問答回覆') as graphrag_mock,
+    ):
+        first_response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_007'},
+                        'replyToken': 'reply-report-007-1',
+                        'message': {'id': 'report-007-1', 'type': 'text', 'text': '114/74'},
+                    }
+                ]
+            },
+        )
+        second_response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_007'},
+                        'replyToken': 'reply-report-007-2',
+                        'message': {'id': 'report-007-2', 'type': 'text', 'text': '82'},
+                    }
+                ]
+            },
+        )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+    graphrag_mock.assert_not_called()
+
+    sessions_response = client.get('/api/line/sessions?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
+    session = (sessions_response.json().get('sessions') or [])[0]
+    messages_response = client.get(
+        f"/api/line/sessions/{session.get('id')}/messages?limit=30",
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    messages = messages_response.json().get('messages') or []
+    assert any('超出系統服務範圍' in str(message.get('content') or '') for message in messages)
+
+
+def test_line_webhook_punctuation_should_return_unrecognized_input_prompt(client, admin_token, agent, db, monkeypatch):
+    # 目的：驗證純標點訊息會回覆無法辨識提示。
+    # 為什麼：避免雜訊訊息觸發衛教問答，造成與使用者意圖不符的回覆。
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_WEBHOOK_VERIFY_SIGNATURE', False)
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_CHANNEL_ACCESS_TOKEN', 'line-test-token')
+    monkeypatch.setattr(line_integration.line_onboarding_service, 'should_skip_event', AsyncMock(return_value=False))
+
+    db.add(
+        RenalPatient(
+            patient_code='P207',
+            display_name='標點訊息腎友',
+            tel_no='0911999111',
+            line_user_id='U_LINE_REPORT_008',
+            enabled=True,
+            is_diabetic=False,
+            dry_weight_kg=62.5,
+        )
+    )
+    db.commit()
+
+    with (
+        patch.object(line_integration, '_reply_line_message', new=AsyncMock(return_value=None)),
+        patch.object(line_integration, '_allow_message_by_laya_scope', return_value=False),
+    ):
+        response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_008'},
+                        'replyToken': 'reply-report-008',
+                        'message': {'id': 'report-008', 'type': 'text', 'text': '，'},
+                    }
+                ]
+            },
+        )
+
+    assert response.status_code == 200
+
+    sessions_response = client.get('/api/line/sessions?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
+    session = (sessions_response.json().get('sessions') or [])[0]
+    messages_response = client.get(
+        f"/api/line/sessions/{session.get('id')}/messages?limit=20",
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    messages = messages_response.json().get('messages') or []
+    assert any('超出系統服務範圍' in str(message.get('content') or '') for message in messages)
+
+
+def test_line_webhook_laya_scope_blocks_unrelated_text(client, admin_token, agent, db, monkeypatch):
+    # 目的：驗證非身體/醫療/飲食範圍內容會被 Laya 範圍過濾攔截。
+    # 為什麼：避免無意義輸入落入一般問答，產生不相干衛教回覆。
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_WEBHOOK_VERIFY_SIGNATURE', False)
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_CHANNEL_ACCESS_TOKEN', 'line-test-token')
+    monkeypatch.setattr(line_integration.line_onboarding_service, 'should_skip_event', AsyncMock(return_value=False))
+
+    db.add(
+        RenalPatient(
+            patient_code='P208',
+            display_name='範圍過濾腎友',
+            tel_no='0911222000',
+            line_user_id='U_LINE_REPORT_009',
+            enabled=True,
+            is_diabetic=False,
+            dry_weight_kg=60.0,
+        )
+    )
+    db.commit()
+
+    with (
+        patch.object(line_integration, '_reply_line_message', new=AsyncMock(return_value=None)),
+        patch.object(line_integration, '_allow_message_by_laya_scope', return_value=False),
+        patch.object(line_integration, '_build_graphrag_reply', return_value='不應被觸發的問答回覆') as graphrag_mock,
+    ):
+        response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_009'},
+                        'replyToken': 'reply-report-009',
+                        'message': {'id': 'report-009', 'type': 'text', 'text': 'X居'},
+                    }
+                ]
+            },
+        )
+
+    assert response.status_code == 200
+    graphrag_mock.assert_not_called()
+
+    sessions_response = client.get('/api/line/sessions?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
+    session = (sessions_response.json().get('sessions') or [])[0]
+    messages_response = client.get(
+        f"/api/line/sessions/{session.get('id')}/messages?limit=20",
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    messages = messages_response.json().get('messages') or []
+    assert any('身體狀況、醫療照護或飲食相關內容' in str(message.get('content') or '') for message in messages)
+
+
+def test_line_webhook_laya_scope_allows_medical_text(client, admin_token, agent, db, monkeypatch):
+    # 目的：驗證身體症狀相關問句可通過範圍過濾並進入問答。
+    # 為什麼：範圍閘門不應阻擋合法醫療問題。
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_WEBHOOK_VERIFY_SIGNATURE', False)
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_CHANNEL_ACCESS_TOKEN', 'line-test-token')
+    monkeypatch.setattr(line_integration.line_onboarding_service, 'should_skip_event', AsyncMock(return_value=False))
+
+    db.add(
+        RenalPatient(
+            patient_code='P209',
+            display_name='範圍放行腎友',
+            tel_no='0911333000',
+            line_user_id='U_LINE_REPORT_010',
+            enabled=True,
+            is_diabetic=False,
+            dry_weight_kg=61.0,
+        )
+    )
+    db.commit()
+
+    with (
+        patch.object(line_integration, '_reply_line_message', new=AsyncMock(return_value=None)),
+        patch.object(line_integration, '_allow_message_by_laya_scope', return_value=True),
+        patch.object(line_integration, '_build_graphrag_reply', return_value='這是醫療範圍問答回覆') as graphrag_mock,
+    ):
+        response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_010'},
+                        'replyToken': 'reply-report-010',
+                        'message': {'id': 'report-010', 'type': 'text', 'text': '我最近胸悶要注意什麼？'},
+                    }
+                ]
+            },
+        )
+
+    assert response.status_code == 200
+    graphrag_mock.assert_called_once()
+
+    sessions_response = client.get('/api/line/sessions?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
+    session = (sessions_response.json().get('sessions') or [])[0]
+    messages_response = client.get(
+        f"/api/line/sessions/{session.get('id')}/messages?limit=20",
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    messages = messages_response.json().get('messages') or []
+    assert any('這是醫療範圍問答回覆' in str(message.get('content') or '') for message in messages)
+
+
+def test_line_webhook_bound_patient_skips_rebinding_and_goes_monitoring_flow(client, admin_token, agent, db, monkeypatch):
+    # 目的：驗證 line_user_id 已綁定病患時，訊息會直接進入量測流程。
+    # 為什麼：避免已綁定腎友被錯誤要求重新輸入姓名，導致回報卡住。
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_WEBHOOK_VERIFY_SIGNATURE', False)
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_CHANNEL_ACCESS_TOKEN', 'line-test-token')
+    monkeypatch.setattr(line_integration.line_onboarding_service, 'should_skip_event', AsyncMock(return_value=False))
+
+    db.add(
+        RenalPatient(
+            patient_code='P299',
+            display_name='綁定腎友',
+            tel_no='0911222333',
+            line_user_id='U_LINE_BOUND_001',
+            enabled=True,
+            is_diabetic=False,
+            dry_weight_kg=62.0,
+        )
+    )
+    db.commit()
+
+    with patch.object(line_integration, '_reply_line_message', new=AsyncMock(return_value=None)):
+        response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_BOUND_001'},
+                        'replyToken': 'reply-bound-001',
+                        'message': {'id': 'bound-001', 'type': 'text', 'text': '128/76、72次/分、63.4kg'},
+                    }
+                ]
+            },
+        )
+    assert response.status_code == 200
+
+    sessions_response = client.get('/api/line/sessions?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
+    session = next(
+        item
+        for item in (sessions_response.json().get('sessions') or [])
+        if str(item.get('line_user_id') or '') == 'U_LINE_BOUND_001'
+    )
+    messages_response = client.get(
+        f"/api/line/sessions/{session.get('id')}/messages?limit=20",
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    messages = messages_response.json().get('messages') or []
+    assert any('紀錄完成' in str(message.get('content') or '') for message in messages)
+    assert all('請先回覆姓名' not in str(message.get('content') or '') for message in messages)
+
+    latest_record = db.query(MonitoringRecord).order_by(MonitoringRecord.recorded_at.desc()).first()
+    assert latest_record is not None
+    saved_measurements = latest_record.measurements or {}
+    assert int(saved_measurements.get('systolic') or 0) == 128
+    assert int(saved_measurements.get('diastolic') or 0) == 76
+    assert int(saved_measurements.get('pulse') or 0) == 72
+    assert float(saved_measurements.get('weight_kg') or 0) == 63.4
 
 
 def test_line_webhook_monitoring_report_supports_split_messages(client, admin_token, agent, db, monkeypatch):
@@ -443,7 +733,7 @@ def test_line_webhook_monitoring_report_supports_split_messages(client, admin_to
                         'type': 'message',
                         'source': {'type': 'user', 'userId': 'U_LINE_REPORT_003'},
                         'replyToken': 'reply-report-003-2',
-                        'message': {'id': 'report-003-2', 'type': 'text', 'text': '70.9'},
+                        'message': {'id': 'report-003-2', 'type': 'text', 'text': '70.9kg 72次/分'},
                     }
                 ]
             },
@@ -459,8 +749,8 @@ def test_line_webhook_monitoring_report_supports_split_messages(client, admin_to
         headers={'Authorization': f'Bearer {admin_token}'},
     )
     messages = messages_response.json().get('messages') or []
-    assert any('已收到部分資料，還缺 體重' in str(message.get('content') or '') for message in messages)
-    assert any('收到你的血壓114/74，體重 70.9kg，紀錄完成。' in str(message.get('content') or '') for message in messages)
+    assert any('已收到部分資料，還缺 心跳, 體重。請補上後我會立即完成紀錄。' in str(message.get('content') or '') for message in messages)
+    assert any('收到你的血壓114/74，心跳 72 次/分，體重 70.9kg，紀錄完成。' in str(message.get('content') or '') for message in messages)
 
     saved_records = db.query(MonitoringRecord).all()
     assert len(saved_records) == 1
@@ -468,6 +758,88 @@ def test_line_webhook_monitoring_report_supports_split_messages(client, admin_to
     assert int(saved_measurements.get('systolic') or 0) == 114
     assert int(saved_measurements.get('diastolic') or 0) == 74
     assert float(saved_measurements.get('weight_kg') or 0) == 70.9
+
+
+def test_line_webhook_monitoring_report_accepts_label_plus_number_format(client, admin_token, agent, db, monkeypatch):
+    # 目的：驗證「說明+數值」格式可被辨識為量測回報。
+    # 為什麼：真實使用者常輸入體重80、心跳73，若不支援會誤落入一般問答流程。
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_WEBHOOK_VERIFY_SIGNATURE', False)
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_CHANNEL_ACCESS_TOKEN', 'line-test-token')
+    monkeypatch.setattr(line_integration.line_onboarding_service, 'should_skip_event', AsyncMock(return_value=False))
+
+    db.add(
+        RenalPatient(
+            patient_code='P210',
+            display_name='說明數值腎友',
+            tel_no='0911444555',
+            line_user_id='U_LINE_REPORT_011',
+            enabled=True,
+            is_diabetic=True,
+            dry_weight_kg=65.0,
+        )
+    )
+    db.commit()
+
+    with (
+        patch.object(line_integration, '_reply_line_message', new=AsyncMock(return_value=None)),
+        patch.object(line_integration, '_build_graphrag_reply', return_value='不應觸發的問答回覆') as graphrag_mock,
+    ):
+        first_response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_011'},
+                        'replyToken': 'reply-report-011-1',
+                        'message': {'id': 'report-011-1', 'type': 'text', 'text': '體重80'},
+                    }
+                ]
+            },
+        )
+        second_response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_011'},
+                        'replyToken': 'reply-report-011-2',
+                        'message': {'id': 'report-011-2', 'type': 'text', 'text': '血糖92'},
+                    }
+                ]
+            },
+        )
+        third_response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_011'},
+                        'replyToken': 'reply-report-011-3',
+                        'message': {'id': 'report-011-3', 'type': 'text', 'text': '心跳73'},
+                    }
+                ]
+            },
+        )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+    assert third_response.status_code == 200
+    graphrag_mock.assert_not_called()
+
+    sessions_response = client.get('/api/line/sessions?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
+    session = (sessions_response.json().get('sessions') or [])[0]
+    messages_response = client.get(
+        f"/api/line/sessions/{session.get('id')}/messages?limit=50",
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    messages = messages_response.json().get('messages') or []
+    assert any('還缺 血壓, 心跳, 血糖' in str(message.get('content') or '') for message in messages)
+    assert any('還缺 血壓, 心跳' in str(message.get('content') or '') for message in messages)
+    assert any('還缺 血壓' in str(message.get('content') or '') for message in messages)
+    assert all('身體狀況、醫療照護或飲食相關內容' not in str(message.get('content') or '') for message in messages)
 
 
 def test_line_webhook_agent_reply_can_backfill_monitoring_record(client, admin_token, agent, db, monkeypatch):
@@ -492,7 +864,8 @@ def test_line_webhook_agent_reply_can_backfill_monitoring_record(client, admin_t
 
     with (
         patch.object(line_integration, '_reply_line_message', new=AsyncMock(return_value=None)),
-        patch.object(line_integration, '_run_agent_reply', return_value='您的血壓為114/74，體重為70.9公斤。'),
+        patch.object(line_integration, '_build_graphrag_reply', return_value=None),
+        patch.object(line_integration, '_run_agent_reply', return_value='您的血壓為114/74，心跳72次/分，體重為70.9公斤。'),
     ):
         response = client.post(
             '/api/line/webhook',
@@ -524,7 +897,123 @@ def test_line_webhook_agent_reply_can_backfill_monitoring_record(client, admin_t
     saved_measurements = saved_records[0].measurements or {}
     assert int(saved_measurements.get('systolic') or 0) == 114
     assert int(saved_measurements.get('diastolic') or 0) == 74
+    assert int(saved_measurements.get('pulse') or 0) == 72
     assert float(saved_measurements.get('weight_kg') or 0) == 70.9
+
+
+def test_line_webhook_question_message_should_not_be_misclassified_as_monitoring(client, admin_token, agent, db, monkeypatch):
+    # 目的：驗證營養問句不會誤判成量測回報。
+    # 為什麼：避免「100g、毫克」等問句觸發缺欄位提示，影響問答體驗。
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_WEBHOOK_VERIFY_SIGNATURE', False)
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_CHANNEL_ACCESS_TOKEN', 'line-test-token')
+    monkeypatch.setattr(line_integration.line_onboarding_service, 'should_skip_event', AsyncMock(return_value=False))
+
+    db.add(
+        RenalPatient(
+            patient_code='P204',
+            display_name='問句腎友',
+            tel_no='0911888999',
+            line_user_id='U_LINE_REPORT_005',
+            enabled=True,
+            is_diabetic=False,
+            dry_weight_kg=63.0,
+        )
+    )
+    db.commit()
+
+    with (
+        patch.object(line_integration, '_reply_line_message', new=AsyncMock(return_value=None)),
+        patch.object(line_integration, '_build_graphrag_reply', return_value='以下是每 100g 的鉀含量整理...'),
+    ):
+        response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_005'},
+                        'replyToken': 'reply-report-005',
+                        'message': {'id': 'report-005', 'type': 'text', 'text': '請列出你上面提到的食物100g含多少毫克？'},
+                    }
+                ]
+            },
+        )
+
+    assert response.status_code == 200
+    sessions_response = client.get('/api/line/sessions?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
+    session = (sessions_response.json().get('sessions') or [])[0]
+    messages_response = client.get(
+        f"/api/line/sessions/{session.get('id')}/messages?limit=20",
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    messages = messages_response.json().get('messages') or []
+    assert any('每 100g 的鉀含量整理' in str(message.get('content') or '') for message in messages)
+    assert all('已收到部分資料，還缺' not in str(message.get('content') or '') for message in messages)
+
+
+def test_line_webhook_monitoring_correction_overwrites_same_period_record(client, admin_token, agent, db, monkeypatch):
+    # 目的：驗證同日同時段再次更正時，會直接覆蓋既有紀錄而非新增。
+    # 為什麼：需求為每天 AM/PM 僅各一筆，避免重複資料影響追蹤。
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_WEBHOOK_VERIFY_SIGNATURE', False)
+    monkeypatch.setattr('src.api.routes.line_integration.settings.LINE_CHANNEL_ACCESS_TOKEN', 'line-test-token')
+    monkeypatch.setattr(line_integration.line_onboarding_service, 'should_skip_event', AsyncMock(return_value=False))
+
+    db.add(
+        RenalPatient(
+            patient_code='P205',
+            display_name='更正腎友',
+            tel_no='0911666777',
+            line_user_id='U_LINE_REPORT_006',
+            enabled=True,
+            is_diabetic=False,
+            dry_weight_kg=62.0,
+        )
+    )
+    db.commit()
+
+    with patch.object(line_integration, '_reply_line_message', new=AsyncMock(return_value=None)):
+        first_response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_006'},
+                        'replyToken': 'reply-report-006-1',
+                        'message': {'id': 'report-006-1', 'type': 'text', 'text': '120/70 72次/分 63.4kg'},
+                    }
+                ]
+            },
+        )
+        second_response = client.post(
+            '/api/line/webhook',
+            json={
+                'events': [
+                    {
+                        'type': 'message',
+                        'source': {'type': 'user', 'userId': 'U_LINE_REPORT_006'},
+                        'replyToken': 'reply-report-006-2',
+                        'message': {'id': 'report-006-2', 'type': 'text', 'text': '更正體重 62.8kg'},
+                    }
+                ]
+            },
+        )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+    saved_records = db.query(MonitoringRecord).all()
+    assert len(saved_records) == 1
+    saved_measurements = saved_records[0].measurements or {}
+    assert float(saved_measurements.get('weight_kg') or 0) == 62.8
+
+    sessions_response = client.get('/api/line/sessions?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
+    session = (sessions_response.json().get('sessions') or [])[0]
+    messages_response = client.get(
+        f"/api/line/sessions/{session.get('id')}/messages?limit=30",
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    messages = messages_response.json().get('messages') or []
+    assert any('已完成更正：體重 63.4 → 62.8。' in str(message.get('content') or '') for message in messages)
 
 
 def test_line_webhook_duplicate_name_phone_moves_to_manual_review(client, admin_token, agent, db, monkeypatch):

@@ -15,6 +15,13 @@ class Settings(BaseSettings):
 
     QDRANT_URL: str = 'http://localhost:6333'
 
+    # GraphRAG（Neo4j）設定
+    GRAPH_RAG_NEO4J_URI: str = 'bolt://localhost:7687'
+    GRAPH_RAG_NEO4J_USER: str = 'neo4j'
+    GRAPH_RAG_NEO4J_PASSWORD: str = ''
+    GRAPH_RAG_QUERY_TIMEOUT_MS: int = 3000
+    GRAPH_RAG_MAX_LIMIT: int = 30
+
     RAG_INDEX_MAX_CONCURRENCY: int = 1
 
     SECRET_KEY: str = 'your-secret-key-change-in-production'
@@ -81,6 +88,10 @@ class Settings(BaseSettings):
     LINE_DEFAULT_AGENT_ID: str = ''
     LINE_RENAL_COMPANION_AGENT_ID: str = ''
     LINE_RENAL_COMPANION_AGENT_NAME: str = '腎友陪伴'
+    LINE_LAYA_BASE_URL: str = ''
+    LINE_LAYA_ENDPOINT_PATH: str = '/v1/systemone'
+    LINE_LAYA_TIMEOUT_SECONDS: int = 3
+    LINE_LAYA_SCOPE_THRESHOLD: float = 0.6
     MONITORING_REMINDER_SCHEDULER_ENABLED: bool = False
     MONITORING_REMINDER_SCHEDULER_INTERVAL_SECONDS: int = 60
     MONITORING_REMINDER_MORNING_DISPATCH_TIME: str = '06:00'
@@ -103,6 +114,13 @@ class Settings(BaseSettings):
     HEALTH_EDUCATION_CHINESE_ONLY_MODE: bool = False
     HEALTH_EDUCATION_TRANSLATE_NON_ZH: bool = True
     HEALTH_EDUCATION_ROTATE_EMPTY_ALERT_THRESHOLD: int = 3
+    HEALTH_EDUCATION_SEARCH_STATE_TTL_MINUTES: int = 10080
+    HEALTH_EDUCATION_SEARCH_CURSOR_TTL_MINUTES: int = 1440
+    HEALTH_EDUCATION_SEARCH_MAX_SCAN_LIMIT: int = 100
+    # approved 後圖譜 ingest 是否自動寫入 Neo4j。
+    # false：只抽取/驗證/產生 Cypher，需由人工在「再做」手動寫入。
+    # true：背景任務會自動執行 Cypher 寫入。
+    HEALTH_EDUCATION_GRAPH_INGEST_AUTO_APPLY: bool = False
 
     # 聊天歷史上下文注入（同一會話連貫）
     CHAT_HISTORY_MODE: str = 'recent'  # off | recent
@@ -247,6 +265,21 @@ def validate_llm_settings() -> None:
             "config.invalid_health_education_rotate_empty_alert_threshold: value=%s expect=>0 int",
             settings.HEALTH_EDUCATION_ROTATE_EMPTY_ALERT_THRESHOLD,
         )
+    if settings.HEALTH_EDUCATION_SEARCH_STATE_TTL_MINUTES <= 0:
+        log.warning(
+            "config.invalid_health_education_search_state_ttl_minutes: value=%s expect=>0 int",
+            settings.HEALTH_EDUCATION_SEARCH_STATE_TTL_MINUTES,
+        )
+    if settings.HEALTH_EDUCATION_SEARCH_CURSOR_TTL_MINUTES <= 0:
+        log.warning(
+            "config.invalid_health_education_search_cursor_ttl_minutes: value=%s expect=>0 int",
+            settings.HEALTH_EDUCATION_SEARCH_CURSOR_TTL_MINUTES,
+        )
+    if settings.HEALTH_EDUCATION_SEARCH_MAX_SCAN_LIMIT <= 0:
+        log.warning(
+            "config.invalid_health_education_search_max_scan_limit: value=%s expect=>0 int",
+            settings.HEALTH_EDUCATION_SEARCH_MAX_SCAN_LIMIT,
+        )
     router_assignment_mode = str(settings.ROUTER_ASSIGNMENT_MODE or '').strip().lower()
     if router_assignment_mode not in {'description_only', 'hybrid', 'skill_first', 'memory_first'}:
         log.warning(
@@ -273,4 +306,14 @@ def validate_llm_settings() -> None:
         log.warning(
             "config.invalid_short_term_memory_max_messages: value=%s expect=>0 int",
             settings.SHORT_TERM_MEMORY_MAX_MESSAGES,
+        )
+    if settings.GRAPH_RAG_QUERY_TIMEOUT_MS <= 0:
+        log.warning(
+            "config.invalid_graph_rag_query_timeout_ms: value=%s expect=>0 int",
+            settings.GRAPH_RAG_QUERY_TIMEOUT_MS,
+        )
+    if settings.GRAPH_RAG_MAX_LIMIT <= 0:
+        log.warning(
+            "config.invalid_graph_rag_max_limit: value=%s expect=>0 int",
+            settings.GRAPH_RAG_MAX_LIMIT,
         )

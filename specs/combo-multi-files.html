@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>多欄位 Combo Box 測試</title>
+  <style>
+    /* 容器設定 */
+    .combo-container {
+      position: relative;
+      width: 450px;
+      font-family: Arial, sans-serif;
+      margin: 20px;
+    }
+
+    /* 輸入框外觀 */
+    .combo-input {
+      width: 100%;
+      padding: 10px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    /* 下拉面板：預設隱藏 (display: none) */
+    .dropdown-panel {
+      display: none;
+      position: absolute;
+      top: 102%;
+      left: 0;
+      width: 100%;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+      background: white;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+      z-index: 1000;
+      max-height: 250px;
+      overflow-y: auto;
+    }
+
+    /* 當激活時顯示下拉面板 */
+    .dropdown-panel.show {
+      display: block;
+    }
+
+    /* 欄位列的共通設定（Grid 完美對齊） */
+    .grid-row {
+      display: grid;
+      grid-template-columns: 2fr 4fr 2fr; /* 比例：編號2、品名4、價格2 */
+      gap: 10px;
+      padding: 8px 12px;
+      align-items: center;
+      font-size: 14px;
+    }
+
+    /* 表頭外觀 */
+    .grid-header {
+      background: #f1f1f1;
+      font-weight: bold;
+      border-bottom: 2px solid #ddd;
+      position: sticky;
+      top: 0;
+    }
+
+    /* 選項資料列 */
+    .grid-option {
+      cursor: pointer;
+      border-bottom: 1px solid #eee;
+      transition: background 0.2s;
+    }
+
+    /* 滑鼠滑過效果 */
+    .grid-option:hover {
+      background: #e6f7ff;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="combo-container">
+    <label style="display:block; margin-bottom:8px; font-weight:bold;">請選擇商品 (多欄位下拉)：</label>
+
+    <!-- 點擊此輸入框會切換下拉選單 -->
+    <input type="text" id="comboInput" class="combo-input" placeholder="點擊展開選單..." readonly>
+
+    <!-- 下拉面板 -->
+    <div id="dropdownPanel" class="dropdown-panel">
+
+      <!-- 表頭 -->
+      <div class="grid-row grid-header">
+        <div>商品編號</div>
+        <div>商品名稱</div>
+        <div>價格</div>
+      </div>
+
+      <!-- 選項 1 -->
+      <div class="grid-row grid-option" data-value="P1001" data-name="無線藍牙滑鼠">
+        <div>P1001</div>
+        <div>無線藍牙滑鼠</div>
+        <div style="color: #d9383a; font-weight: bold;">\$590</div>
+      </div>
+
+      <!-- 選項 2 -->
+      <div class="grid-row grid-option" data-value="P1002" data-name="RGB 機械式鍵盤">
+        <div>P1002</div>
+        <div>RGB 機械式鍵盤</div>
+        <div style="color: #d9383a; font-weight: bold;">\$2,490</div>
+      </div>
+
+      <!-- 選項 3 -->
+      <div class="grid-row grid-option" data-value="P1003" data-name="27吋 IPS 電競螢幕">
+        <div>P1003</div>
+        <div>27吋 IPS 電競螢幕</div>
+        <div style="color: #d9383a; font-weight: bold;">\$6,800</div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const comboInput = document.getElementById('comboInput');
+    const dropdownPanel = document.getElementById('dropdownPanel');
+    const options = document.querySelectorAll('.grid-option');
+
+    // 1. 點擊輸入框：切換展開或收合
+    comboInput.addEventListener('click', function(e) {
+      dropdownPanel.classList.toggle('show');
+      e.stopPropagation(); // 防止觸發點擊空白處關閉
+    });
+
+    // 2. 點擊選項：將選中的數值填入輸入框，並關閉選單
+    options.forEach(option => {
+      option.addEventListener('click', function() {
+        const prodId = this.getAttribute('data-value');
+        const prodName = this.getAttribute('data-name');
+
+        // 填入您想要的格式，例如：「P1001 - 無線藍牙滑鼠」
+        comboInput.value = `${prodId} - ${prodName}`;
+
+        // 關閉面板
+        dropdownPanel.classList.remove('show');
+      });
+    });
+
+    // 3. 點擊頁面其他地方：自動收合選單
+    document.addEventListener('click', function() {
+      dropdownPanel.classList.remove('show');
+    });
+  </script>
+
+</body>
+</html>

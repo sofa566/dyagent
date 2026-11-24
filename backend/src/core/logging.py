@@ -7,8 +7,8 @@ from src.core.config import settings
 
 logging.basicConfig(
     level=logging.DEBUG if settings.DEBUG else logging.INFO,
-    # format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    format='%(asctime)s [%(levelname)s] %(module)s:%(funcName)s %(filename)s:%(lineno)d - %(message)s'
+    # format='%(asctime)s - %(name)s - %(levelname)s %(module)s:%(funcName)s %(filename)s:%(lineno)d - %(message)s',
+    format='%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d - %(message)s'
 )
 
 # 降噪：關閉資料庫詳細日誌與過多第三方訊息

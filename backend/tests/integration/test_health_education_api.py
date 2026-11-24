@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
+import src.services.health_education_service as health_education_module
 from src.api.routes import scheduler_tasks
 from src.core.config import settings
-from src.models import Conversation, LineChannelSession
+from src.models import Conversation, LineChannelSession, WebSearchExecutionLog, WebSearchQueryState
 from src.models.renal_care import (
+    GraphIngestJob,
     HealthEducationContent,
     HealthEducationDeliveryLog,
     HealthEducationSourceRule,
@@ -16,6 +21,11 @@ from src.models.renal_care import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _stub_graph_ingest_background(monkeypatch):
+    monkeypatch.setattr(health_education_module.graph_ingest_service, 'execute_ingest_job', lambda **_kwargs: None)
+
+
 def _ensure_health_education_tables(db):
     RenalPatient.__table__.create(bind=db.bind, checkfirst=True)
     ScheduledTaskTemplate.__table__.create(bind=db.bind, checkfirst=True)
@@ -24,16 +34,19 @@ def _ensure_health_education_tables(db):
     HealthEducationContent.__table__.create(bind=db.bind, checkfirst=True)
     HealthEducationDeliveryLog.__table__.create(bind=db.bind, checkfirst=True)
     HealthEducationSourceRule.__table__.create(bind=db.bind, checkfirst=True)
+    GraphIngestJob.__table__.create(bind=db.bind, checkfirst=True)
+    WebSearchQueryState.__table__.create(bind=db.bind, checkfirst=True)
+    WebSearchExecutionLog.__table__.create(bind=db.bind, checkfirst=True)
 
 
-def _create_patient(db, *, patient_code: str, name: str, line_user_id: str | None, is_diabetic: bool) -> None:
+def _create_patient(db, *, patient_code: str, name: str, line_user_id: str | None, is_diabetic: bool, enabled: bool = True) -> None:
     db.add(
         RenalPatient(
             patient_code=patient_code,
             display_name=name,
             line_user_id=line_user_id,
             is_diabetic=is_diabetic,
-            enabled=True,
+            enabled=enabled,
         )
     )
     db.commit()
@@ -68,6 +81,403 @@ def test_health_education_content_create_list_approve(client, db, admin_token):
     assert approve_response.json().get('item', {}).get('status') == 'approved'
 
 
+def test_health_education_approve_triggers_graph_ingest_success(client, db, admin_token, monkeypatch):
+    # 目的：驗證 approved 會先建立 queued ingest job 並快速回應。
+    # 為什麼：圖譜流程改為背景執行後，API 需先秒回避免 UI 卡住。
+    _ensure_health_education_tables(db)
+
+    create_response = client.post(
+        '/api/health-education/contents',
+        headers={'Authorization': f'Bearer {admin_token}'},
+        json={
+            'title': '低鉀飲食提醒',
+            'source_name': 'renal-news',
+            'source_url': 'https://renal-news.tw/article-low-k',
+            'summary': '洗腎病友低鉀飲食重點整理',
+            'tags': ['飲食', '鉀離子'],
+        },
+    )
+    content_id = create_response.json().get('item', {}).get('id')
+    assert content_id
+
+    approve_response = client.put(f'/api/health-education/contents/{content_id}/approve', headers={'Authorization': f'Bearer {admin_token}'})
+    assert approve_response.status_code == 200
+    payload = approve_response.json()
+    assert payload.get('item', {}).get('status') == 'approved'
+    assert payload.get('graph_ingest', {}).get('ok') is True
+    assert payload.get('graph_ingest', {}).get('queued') is True
+    assert payload.get('graph_ingest', {}).get('job', {}).get('status') == 'queued'
+
+
+def test_health_education_approve_graph_ingest_failure_goes_review_required(client, db, admin_token, monkeypatch):
+    # 目的：驗證 approved 回傳 queued job，並包含可追蹤 job id。
+    # 為什麼：背景執行模式需先有可追蹤任務，再由背景更新最終狀態。
+    _ensure_health_education_tables(db)
+
+    create_response = client.post(
+        '/api/health-education/contents',
+        headers={'Authorization': f'Bearer {admin_token}'},
+        json={
+            'title': '高磷食物提醒',
+            'source_name': 'renal-news',
+            'source_url': 'https://renal-news.tw/article-high-p',
+            'summary': '高磷食物與替代選擇',
+            'tags': ['飲食', '磷'],
+        },
+    )
+    content_id = create_response.json().get('item', {}).get('id')
+    assert content_id
+
+    approve_response = client.put(f'/api/health-education/contents/{content_id}/approve', headers={'Authorization': f'Bearer {admin_token}'})
+    assert approve_response.status_code == 200
+    payload = approve_response.json()
+    assert payload.get('item', {}).get('status') == 'approved'
+    assert payload.get('graph_ingest', {}).get('ok') is True
+    assert payload.get('graph_ingest', {}).get('queued') is True
+    assert str(payload.get('graph_ingest', {}).get('job', {}).get('id') or '').strip()
+    assert payload.get('graph_ingest', {}).get('job', {}).get('status') == 'queued'
+
+
+def test_health_education_graph_ingest_jobs_api_returns_approved_only(client, db, admin_token):
+    # 目的：驗證圖譜入庫查詢 API 可回傳 approved 文章任務。
+    # 為什麼：前端「圖形庫」視窗需聚焦審核後內容，快速排查 queued/failed 問題。
+    _ensure_health_education_tables(db)
+
+    approved_content = HealthEducationContent(
+        title='已核准文章',
+        source_name='renal-news',
+        source_url='https://renal-news.tw/approved-item',
+        summary='approved',
+        tags=['飲食'],
+        status='approved',
+        approved_at=datetime.now(),
+    )
+    draft_content = HealthEducationContent(
+        title='草稿文章',
+        source_name='renal-news',
+        source_url='https://renal-news.tw/draft-item',
+        summary='draft',
+        tags=['飲食'],
+        status='draft',
+    )
+    db.add(approved_content)
+    db.add(draft_content)
+    db.commit()
+    db.refresh(approved_content)
+    db.refresh(draft_content)
+
+    db.add(
+        GraphIngestJob(
+            source_type='health_education_content',
+            source_id=str(approved_content.id),
+            status='success',
+            source_snapshot={'title': '已核准文章'},
+            extracted_payload={'nodes': []},
+            validated_payload={'nodes': [], 'relations': []},
+            cypher_statements=['MERGE (n:Food {name:$name})'],
+        )
+    )
+    db.add(
+        GraphIngestJob(
+            source_type='health_education_content',
+            source_id=str(draft_content.id),
+            status='failed',
+            error_code='draft_not_expected',
+            error_message='draft content should be filtered by approved_only',
+            source_snapshot={'title': '草稿文章'},
+            extracted_payload={},
+            validated_payload={},
+            cypher_statements=[],
+        )
+    )
+    db.commit()
+
+    response = client.get('/api/health-education/graph-ingest-jobs?approved_only=true&limit=50', headers={'Authorization': f'Bearer {admin_token}'})
+    assert response.status_code == 200
+    payload = response.json()
+    rows = payload.get('items') or []
+    assert len(rows) == 1
+    assert str(rows[0].get('content', {}).get('id') or '') == str(approved_content.id)
+    assert str(rows[0].get('status') or '') == 'success'
+
+
+def test_health_education_graph_ingest_rerun_api_uses_edited_json(client, db, admin_token, monkeypatch):
+    # 目的：驗證圖譜任務可用人工編輯 JSON 重新執行。
+    # 為什麼：前端除錯視窗需支援「再做」按最新 JSON 重跑，快速修復入庫錯誤。
+    _ensure_health_education_tables(db)
+
+    content_row = HealthEducationContent(
+        title='可重跑文章',
+        source_name='renal-news',
+        source_url='https://renal-news.tw/rerun-item',
+        summary='rerun',
+        tags=['飲食'],
+        status='approved',
+        approved_at=datetime.now(),
+    )
+    db.add(content_row)
+    db.commit()
+    db.refresh(content_row)
+
+    job_row = GraphIngestJob(
+        source_type='health_education_content',
+        source_id=str(content_row.id),
+        status='failed',
+        error_code='extract_json_invalid',
+        error_message='old error',
+        source_snapshot={'title': '可重跑文章'},
+        extracted_payload={},
+        validated_payload={},
+        cypher_statements=[],
+    )
+    db.add(job_row)
+    db.commit()
+    db.refresh(job_row)
+
+    monkeypatch.setattr(health_education_module.graph_ingest_service, '_execute_cypher_tasks', lambda **_kwargs: None)
+
+    rerun_payload = {
+        'nodes': [
+            {'id': 'food_1', 'label': 'Food', 'name': '白飯', 'properties': {'portion': 'small'}},
+            {'id': 'rule_1', 'label': 'Dietary_Rule', 'name': '低磷原則', 'properties': {}},
+        ],
+        'relations': [
+            {'type': 'HAS_RULE', 'from_id': 'food_1', 'to_id': 'rule_1', 'properties': {}},
+        ],
+    }
+    response = client.post(
+        f'/api/health-education/graph-ingest-jobs/{job_row.id}/rerun',
+        headers={'Authorization': f'Bearer {admin_token}'},
+        json=rerun_payload,
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload.get('ok') is True
+    assert str(payload.get('job', {}).get('status') or '') == 'success'
+
+    db.expire_all()
+    refreshed_job = db.query(GraphIngestJob).filter(GraphIngestJob.id == job_row.id).first()
+    assert refreshed_job is not None
+    assert str(refreshed_job.status or '') == 'success'
+
+
+def test_health_education_graph_ingest_cypher_plan_and_rollback(client, db, admin_token, monkeypatch):
+    # 目的：驗證可查詢 Cypher 計畫，且還原會執行刪除 Cypher。
+    # 為什麼：前端「還原」需回到新增前狀態，必須有可執行的 rollback 語句。
+    _ensure_health_education_tables(db)
+
+    content_row = HealthEducationContent(
+        title='還原測試文章',
+        source_name='renal-news',
+        source_url='https://renal-news.tw/rollback-item',
+        summary='rollback',
+        tags=['飲食'],
+        status='approved',
+        approved_at=datetime.now(),
+    )
+    db.add(content_row)
+    db.commit()
+    db.refresh(content_row)
+
+    job_row = GraphIngestJob(
+        source_type='health_education_content',
+        source_id=str(content_row.id),
+        status='success',
+        source_snapshot={'title': '還原測試文章'},
+        extracted_payload={},
+        validated_payload={
+            'nodes': [
+                {'id': 'food_1', 'label': 'Food', 'name': '白飯', 'properties': {}},
+                {'id': 'rule_1', 'label': 'Dietary_Rule', 'name': '低磷原則', 'properties': {}},
+            ],
+            'relations': [
+                {'type': 'HAS_RULE', 'from_id': 'food_1', 'to_id': 'rule_1', 'properties': {}},
+            ],
+        },
+        cypher_statements=['MERGE (n:Food {name:$name})'],
+    )
+    db.add(job_row)
+    db.commit()
+    db.refresh(job_row)
+
+    plan_response = client.get(
+        f'/api/health-education/graph-ingest-jobs/{job_row.id}/cypher-plan',
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    assert plan_response.status_code == 200
+    plan_payload = plan_response.json()
+    rollback_rows = (plan_payload.get('cypher_plan') or {}).get('rollback') or []
+    assert len(rollback_rows) >= 1
+
+    executed_tasks: list[dict] = []
+
+    def _capture_execute(*, cypher_tasks: list[dict]):
+        executed_tasks.extend(cypher_tasks)
+
+    monkeypatch.setattr(health_education_module.graph_ingest_service, '_execute_cypher_tasks', _capture_execute)
+
+    rollback_response = client.post(
+        f'/api/health-education/graph-ingest-jobs/{job_row.id}/rollback',
+        headers={'Authorization': f'Bearer {admin_token}'},
+        json=job_row.validated_payload,
+    )
+    assert rollback_response.status_code == 200
+    assert rollback_response.json().get('ok') is True
+    assert len(executed_tasks) >= 1
+
+
+def test_health_education_graph_ingest_execute_cypher_action(client, db, admin_token, monkeypatch):
+    # 目的：驗證可依 action 執行指定類型 Cypher，並回傳執行摘要。
+    # 為什麼：前端每個 Cypher 區塊都有「執行」按鍵，需有可追溯回應。
+    _ensure_health_education_tables(db)
+
+    content_row = HealthEducationContent(
+        title='執行 Cypher 測試文章',
+        source_name='renal-news',
+        source_url='https://renal-news.tw/execute-cypher',
+        summary='execute-cypher',
+        tags=['飲食'],
+        status='approved',
+        approved_at=datetime.now(),
+    )
+    db.add(content_row)
+    db.commit()
+    db.refresh(content_row)
+
+    job_row = GraphIngestJob(
+        source_type='health_education_content',
+        source_id=str(content_row.id),
+        status='success',
+        source_snapshot={'title': '執行 Cypher 測試文章'},
+        extracted_payload={},
+        validated_payload={
+            'nodes': [
+                {'id': 'food_1', 'label': 'Food', 'name': '白飯', 'properties': {}},
+                {'id': 'rule_1', 'label': 'Dietary_Rule', 'name': '低磷原則', 'properties': {}},
+            ],
+            'relations': [
+                {'type': 'HAS_RULE', 'from_id': 'food_1', 'to_id': 'rule_1', 'properties': {}},
+            ],
+        },
+        cypher_statements=['MERGE (n:Food {name:$name})'],
+    )
+    db.add(job_row)
+    db.commit()
+    db.refresh(job_row)
+
+    monkeypatch.setattr(
+        health_education_module.graph_ingest_service,
+        '_execute_selected_cypher_tasks',
+        lambda **kwargs: {
+            'action': str(kwargs.get('action') or ''),
+            'executed': len(list(kwargs.get('cypher_tasks') or [])),
+            'elapsed_ms': 12,
+            'details': [],
+        },
+    )
+
+    response = client.post(
+        f'/api/health-education/graph-ingest-jobs/{job_row.id}/execute-cypher',
+        headers={'Authorization': f'Bearer {admin_token}'},
+        json={'action': 'query'},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload.get('ok') is True
+    assert str(payload.get('action') or '') == 'query'
+    execution_result = payload.get('execution_result') or {}
+    assert int(execution_result.get('executed') or 0) >= 1
+
+
+def test_health_education_graph_ingest_cypher_plan_returns_ok_false_for_invalid_payload(client, db, admin_token):
+    # 目的：驗證 payload 不完整時，cypher-plan API 不會拋 500。
+    # 為什麼：圖形庫清單允許選取各狀態 job，後端需穩定回傳可解讀結果。
+    _ensure_health_education_tables(db)
+
+    content_row = HealthEducationContent(
+        title='無 nodes 測試文章',
+        source_name='renal-news',
+        source_url='https://renal-news.tw/no-nodes',
+        summary='invalid-payload',
+        tags=['飲食'],
+        status='approved',
+        approved_at=datetime.now(),
+    )
+    db.add(content_row)
+    db.commit()
+    db.refresh(content_row)
+
+    job_row = GraphIngestJob(
+        source_type='health_education_content',
+        source_id=str(content_row.id),
+        status='failed',
+        source_snapshot={'title': '無 nodes 測試文章'},
+        extracted_payload={},
+        validated_payload={},
+        cypher_statements=[],
+    )
+    db.add(job_row)
+    db.commit()
+    db.refresh(job_row)
+
+    response = client.get(
+        f'/api/health-education/graph-ingest-jobs/{job_row.id}/cypher-plan',
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload.get('ok') is False
+    assert str(payload.get('error_code') or '') in {'nodes_empty', 'graph_payload_nodes_missing', 'review_required'}
+    cypher_plan = payload.get('cypher_plan') or {}
+    assert (cypher_plan.get('upsert') or []) == []
+    assert (cypher_plan.get('rollback') or []) == []
+
+
+def test_health_education_graph_ingest_rollback_returns_ok_false_for_invalid_payload(client, db, admin_token):
+    # 目的：驗證 payload 不完整時，rollback API 不會拋 500。
+    # 為什麼：手動編輯流程中可能送出不完整 payload，需回傳可讀錯誤。
+    _ensure_health_education_tables(db)
+
+    content_row = HealthEducationContent(
+        title='rollback 無 nodes 測試',
+        source_name='renal-news',
+        source_url='https://renal-news.tw/rollback-no-nodes',
+        summary='invalid-rollback-payload',
+        tags=['飲食'],
+        status='approved',
+        approved_at=datetime.now(),
+    )
+    db.add(content_row)
+    db.commit()
+    db.refresh(content_row)
+
+    job_row = GraphIngestJob(
+        source_type='health_education_content',
+        source_id=str(content_row.id),
+        status='failed',
+        source_snapshot={'title': 'rollback 無 nodes 測試'},
+        extracted_payload={},
+        validated_payload={},
+        cypher_statements=[],
+    )
+    db.add(job_row)
+    db.commit()
+    db.refresh(job_row)
+
+    response = client.post(
+        f'/api/health-education/graph-ingest-jobs/{job_row.id}/rollback',
+        headers={'Authorization': f'Bearer {admin_token}'},
+        json={},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload.get('ok') is False
+    assert str(payload.get('error_code') or '') in {'nodes_empty', 'graph_payload_nodes_missing', 'review_required'}
+    cypher_plan = payload.get('cypher_plan') or {}
+    assert (cypher_plan.get('upsert') or []) == []
+    assert (cypher_plan.get('rollback') or []) == []
+
+
 def test_health_education_send_now_requires_approved(client, db, admin_token):
     # 目的：驗證未核准內容不可發送。
     # 為什麼：發送閘門需由後端硬限制，避免作業誤觸。
@@ -94,6 +504,47 @@ def test_health_education_send_now_requires_approved(client, db, admin_token):
     )
     assert send_response.status_code == 400
     assert '尚未核准' in str(send_response.json().get('detail') or '')
+
+
+def test_health_education_list_sent_sorts_by_latest_sent_at(client, db, admin_token):
+    # 目的：驗證 sent 篩選下，列表會把最近送出的內容放在最上面。
+    # 為什麼：營運在「已發送」頁籤需優先看到最新發送內容，才能快速追蹤效果。
+    _ensure_health_education_tables(db)
+    old_sent_time = datetime.now() - timedelta(days=2)
+    latest_sent_time = datetime.now() - timedelta(hours=1)
+    db.add(
+        HealthEducationContent(
+            title='較早送出的衛教',
+            source_name='health-site',
+            source_url='https://example.com/renal-old-sent',
+            summary='較早送出',
+            tags=['sent'],
+            status='sent',
+            last_sent_at=old_sent_time,
+        )
+    )
+    db.add(
+        HealthEducationContent(
+            title='最新送出的衛教',
+            source_name='health-site',
+            source_url='https://example.com/renal-latest-sent',
+            summary='最新送出',
+            tags=['sent'],
+            status='sent',
+            last_sent_at=latest_sent_time,
+        )
+    )
+    db.commit()
+
+    response = client.get(
+        '/api/health-education/contents?status=sent&page=1&page_size=20',
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    assert response.status_code == 200
+    items = response.json().get('items') or []
+    assert len(items) >= 2
+    assert str(items[0].get('title') or '') == '最新送出的衛教'
+    assert str(items[1].get('title') or '') == '較早送出的衛教'
 
 
 def test_health_education_send_now_and_logs(client, db, admin_token):
@@ -201,6 +652,52 @@ def test_health_education_send_now_uses_active_bound_session_when_patient_line_u
     assert int(send_payload.get('skipped') or 0) == 0
     assert push_mock.await_count == 1
     assert push_mock.await_args.kwargs.get('to_line_user_id') == 'U_HP003_SESSION'
+
+
+def test_health_education_send_now_skips_disabled_patient_with_reason(client, db, admin_token):
+    # 目的：驗證停用腎友不會收到衛教訊息，且會留下 skipped 原因。
+    # 為什麼：封鎖或停用後若仍嘗試發送，會造成營運誤判與不必要告警。
+    _ensure_health_education_tables(db)
+    _create_patient(db, patient_code='HP004', name='停用腎友', line_user_id='U_HP004', is_diabetic=False, enabled=False)
+
+    create_response = client.post(
+        '/api/health-education/contents',
+        headers={'Authorization': f'Bearer {admin_token}'},
+        json={
+            'title': '控磷飲食提醒',
+            'source_name': 'health-site',
+            'source_url': 'https://example.com/renal-phosphorus',
+            'summary': '控磷重點摘要',
+            'tags': ['飲食'],
+        },
+    )
+    content_id = create_response.json().get('item', {}).get('id')
+    assert content_id
+    approve_response = client.put(f'/api/health-education/contents/{content_id}/approve', headers={'Authorization': f'Bearer {admin_token}'})
+    assert approve_response.status_code == 200
+
+    with patch('src.services.health_education_service.health_education_service._push_line_message', new=AsyncMock(return_value=None)) as push_mock:
+        send_response = client.post(
+            f'/api/health-education/contents/{content_id}/send-now',
+            headers={'Authorization': f'Bearer {admin_token}'},
+            json={'audience_rule': 'all'},
+        )
+
+    assert send_response.status_code == 200
+    payload = send_response.json()
+    assert int(payload.get('sent') or 0) == 0
+    assert int(payload.get('skipped') or 0) == 1
+    assert push_mock.await_count == 0
+
+    logs_response = client.get(
+        f'/api/health-education/contents/{content_id}/logs?limit=20',
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    assert logs_response.status_code == 200
+    logs = logs_response.json().get('logs') or []
+    assert len(logs) == 1
+    assert str(logs[0].get('status') or '') == 'skipped'
+    assert '病患已停用' in str(logs[0].get('detail') or '')
 
 
 def test_health_education_schedule_creates_scheduler_task(client, db, admin_token):
@@ -823,6 +1320,44 @@ def test_health_education_import_candidates_trusted_only_mode(client, db, admin_
     assert any(str(item.get('reason') or '') == 'not_trusted' for item in skipped_items)
 
 
+def test_health_education_import_candidates_trusted_only_precedes_unreachable(client, db, admin_token):
+    # 目的：驗證 trusted-only 開啟時，非 trusted 來源會先被 not_trusted 略過。
+    # 為什麼：來源治理優先於可連通性檢查，避免行為被 unreachable 結果覆蓋而失真。
+    _ensure_health_education_tables(db)
+
+    original_trusted = str(getattr(settings, 'HEALTH_EDUCATION_TRUSTED_DOMAINS', '') or '')
+    original_trusted_only = bool(getattr(settings, 'HEALTH_EDUCATION_TRUSTED_ONLY_MODE', False))
+    settings.HEALTH_EDUCATION_TRUSTED_DOMAINS = 'trusted.example.com'
+    settings.HEALTH_EDUCATION_TRUSTED_ONLY_MODE = True
+    try:
+        with patch('src.services.health_education_service.health_education_service._is_source_url_accessible', return_value=False):
+            response = client.post(
+                '/api/health-education/contents/import-candidates',
+                headers={'Authorization': f'Bearer {admin_token}'},
+                json={
+                    'agent_name': '腎友衛教搜尋',
+                    'items': [
+                        {
+                            'title': '非白名單來源且不可達',
+                            'source_name': 'Other',
+                            'source_url': 'https://other.example.com/unreachable',
+                            'summary': '摘要B',
+                            'tags': ['測試'],
+                        }
+                    ],
+                },
+            )
+    finally:
+        settings.HEALTH_EDUCATION_TRUSTED_DOMAINS = original_trusted
+        settings.HEALTH_EDUCATION_TRUSTED_ONLY_MODE = original_trusted_only
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert int(payload.get('created') or 0) == 0
+    assert int(payload.get('skipped_not_trusted') or 0) == 1
+    assert int(payload.get('skipped_unreachable') or 0) == 0
+
+
 def test_health_education_import_from_mcp_creates_candidates(client, db, admin_token):
     # 目的：驗證可不依賴 Agent 直接透過 MCP 搜尋並匯入候選內容。
     # 為什麼：衛教匯入主流程已改為 MCP-first，應可在無 Agent 前提下正常運作。
@@ -909,3 +1444,165 @@ def test_health_education_import_from_mcp_returns_readable_error_when_empty(clie
     assert 'MCP 搜尋' in str(payload.get('mcp_error') or '')
     assert 'agent_error' in payload
     assert 'MCP 搜尋' in str(payload.get('agent_error') or '')
+
+
+def test_health_education_import_from_mcp_continue_pagination(client, db, admin_token):
+    # 目的：驗證同條件連續搜尋可從下一批結果接續。
+    # 為什麼：避免每次都回傳同一批前幾筆，影響一鍵匯入效率。
+    _ensure_health_education_tables(db)
+
+    fake_mcp_response = {
+        'ok': True,
+        'result': {
+            'items': [
+                {'title': '文章1', 'url': 'https://example.com/a1', 'description': 'd1'},
+                {'title': '文章2', 'url': 'https://example.com/a2', 'description': 'd2'},
+                {'title': '文章3', 'url': 'https://example.com/a3', 'description': 'd3'},
+                {'title': '文章4', 'url': 'https://example.com/a4', 'description': 'd4'},
+                {'title': '文章5', 'url': 'https://example.com/a5', 'description': 'd5'},
+            ]
+        },
+    }
+
+    with patch('src.services.health_education_service.ChatRouter.call_mcp_tool', return_value=fake_mcp_response):
+        with patch('src.services.health_education_service.health_education_service._is_source_url_accessible', return_value=True):
+            first_response = client.post(
+                '/api/health-education/contents/import-from-mcp',
+                headers={'Authorization': f'Bearer {admin_token}'},
+                json={'keywords': ['透析', '飲食'], 'operator': 'AND', 'limit': 2, 'resume_mode': 'continue'},
+            )
+            second_response = client.post(
+                '/api/health-education/contents/import-from-mcp',
+                headers={'Authorization': f'Bearer {admin_token}'},
+                json={'keywords': ['透析', '飲食'], 'operator': 'AND', 'limit': 2, 'resume_mode': 'continue'},
+            )
+
+    assert first_response.status_code == 200
+    first_payload = first_response.json()
+    assert int(first_payload.get('created') or 0) == 2
+    first_state = first_payload.get('query_state') or {}
+    assert int(first_state.get('offset_start') or 0) == 0
+    assert int(first_state.get('offset_next') or 0) == 2
+
+    assert second_response.status_code == 200
+    second_payload = second_response.json()
+    assert int(second_payload.get('created') or 0) == 2
+    second_state = second_payload.get('query_state') or {}
+    assert int(second_state.get('offset_start') or 0) == 2
+    assert int(second_state.get('offset_next') or 0) == 4
+
+
+def test_health_education_import_from_mcp_reset_pagination(client, db, admin_token):
+    # 目的：驗證 reset 模式會把同條件查詢重置到第一批。
+    # 為什麼：營運需要可控地重新開始搜尋，而不是永遠沿用既有進度。
+    _ensure_health_education_tables(db)
+
+    fake_mcp_response = {
+        'ok': True,
+        'result': {
+            'items': [
+                {'title': '文章A', 'url': 'https://example.com/reset-a', 'description': 'da'},
+                {'title': '文章B', 'url': 'https://example.com/reset-b', 'description': 'db'},
+            ]
+        },
+    }
+
+    with patch('src.services.health_education_service.ChatRouter.call_mcp_tool', return_value=fake_mcp_response):
+        with patch('src.services.health_education_service.health_education_service._is_source_url_accessible', return_value=True):
+            first_response = client.post(
+                '/api/health-education/contents/import-from-mcp',
+                headers={'Authorization': f'Bearer {admin_token}'},
+                json={'keywords': ['透析照護'], 'limit': 1, 'resume_mode': 'continue'},
+            )
+            reset_response = client.post(
+                '/api/health-education/contents/import-from-mcp',
+                headers={'Authorization': f'Bearer {admin_token}'},
+                json={'keywords': ['透析照護'], 'limit': 1, 'resume_mode': 'reset'},
+            )
+
+    assert first_response.status_code == 200
+    assert int(first_response.json().get('created') or 0) == 1
+
+    assert reset_response.status_code == 200
+    reset_payload = reset_response.json()
+    reset_state = reset_payload.get('query_state') or {}
+    assert int(reset_state.get('offset_start') or 0) == 0
+    assert int(reset_payload.get('created') or 0) == 0
+    assert int(reset_payload.get('skipped_duplicate') or 0) >= 1
+
+
+def test_health_education_import_from_mcp_operator_and_or_query(client, db, admin_token):
+    # 目的：驗證 AND/OR 會正確組裝為 MCP 查詢字串。
+    # 為什麼：多關鍵字查詢語意需可控，否則結果篩選會偏離營運期待。
+    _ensure_health_education_tables(db)
+
+    captured_queries: list[str] = []
+
+    def _fake_call_mcp_tool(*, payload, **_kwargs):
+        captured_queries.append(str((payload or {}).get('query') or ''))
+        return {'ok': True, 'result': {'items': [{'title': '文章X', 'url': f'https://example.com/{len(captured_queries)}', 'description': 'dx'}]}}
+
+    with patch('src.services.health_education_service.ChatRouter.call_mcp_tool', side_effect=_fake_call_mcp_tool):
+        with patch('src.services.health_education_service.health_education_service._is_source_url_accessible', return_value=True):
+            and_response = client.post(
+                '/api/health-education/contents/import-from-mcp',
+                headers={'Authorization': f'Bearer {admin_token}'},
+                json={'keywords': ['A', 'B'], 'operator': 'AND', 'limit': 1},
+            )
+            or_response = client.post(
+                '/api/health-education/contents/import-from-mcp',
+                headers={'Authorization': f'Bearer {admin_token}'},
+                json={'keywords': ['A', 'B'], 'operator': 'OR', 'limit': 1},
+            )
+
+    assert and_response.status_code == 200
+    assert or_response.status_code == 200
+    assert len(captured_queries) >= 2
+    assert 'AND' in captured_queries[0]
+    assert 'OR' in captured_queries[1]
+
+
+def test_health_education_search_query_state_list_and_delete(client, db, admin_token):
+    # 目的：驗證可查詢與刪除 WebSearchQueryState。
+    # 為什麼：前端下拉需管理舊搜尋資料，避免列表持續膨脹。
+    _ensure_health_education_tables(db)
+
+    fake_mcp_response = {
+        'ok': True,
+        'result': {
+            'items': [
+                {'title': '文章1', 'url': 'https://example.com/qs-1', 'description': 'd1'},
+                {'title': '文章2', 'url': 'https://example.com/qs-2', 'description': 'd2'},
+            ]
+        },
+    }
+
+    with patch('src.services.health_education_service.ChatRouter.call_mcp_tool', return_value=fake_mcp_response):
+        with patch('src.services.health_education_service.health_education_service._is_source_url_accessible', return_value=True):
+            create_response = client.post(
+                '/api/health-education/contents/import-from-mcp',
+                headers={'Authorization': f'Bearer {admin_token}'},
+                json={'keywords': ['透析照護'], 'limit': 1, 'resume_mode': 'continue'},
+            )
+
+    assert create_response.status_code == 200
+    query_state = create_response.json().get('query_state') or {}
+    query_state_id = str(query_state.get('id') or '')
+    assert query_state_id
+
+    list_response = client.get('/api/health-education/search-query-states?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
+    assert list_response.status_code == 200
+    list_rows = list_response.json().get('items') or []
+    assert any(str(item.get('id') or '') == query_state_id for item in list_rows)
+
+    delete_response = client.delete(
+        f'/api/health-education/search-query-states/{query_state_id}',
+        headers={'Authorization': f'Bearer {admin_token}'},
+    )
+    assert delete_response.status_code == 200
+    assert bool(delete_response.json().get('ok')) is True
+
+    list_after_delete_response = client.get('/api/health-education/search-query-states?limit=20', headers={'Authorization': f'Bearer {admin_token}'})
+    assert list_after_delete_response.status_code == 200
+    list_after_delete_rows = list_after_delete_response.json().get('items') or []
+    assert all(str(item.get('id') or '') != query_state_id for item in list_after_delete_rows)

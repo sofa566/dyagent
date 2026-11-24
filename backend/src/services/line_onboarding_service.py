@@ -65,15 +65,46 @@ class LineOnboardingService:
     def _build_auto_patient_code(self) -> str:
         return f'AUTO-{uuid.uuid4().hex[:8].upper()}'
 
+    def _parse_diabetic_answer(self, *, text: str) -> bool | None:
+        normalized_text = str(text or '').strip().lower()
+        if not normalized_text:
+            return None
+        positive_answers = {
+            '是',
+            '是的',
+            '有',
+            '有的',
+            'yes',
+            'y',
+            'true',
+            '1',
+            '糖尿病',
+            '有糖尿病',
+            '我是糖尿病患者',
+        }
+        negative_answers = {
+            '否',
+            '不是',
+            '沒有',
+            '無',
+            'no',
+            'n',
+            'false',
+            '0',
+            '非糖尿病',
+            '我不是糖尿病患者',
+        }
+        if normalized_text in positive_answers:
+            return True
+        if normalized_text in negative_answers:
+            return False
+        return None
+
     def _find_patient_by_line_user(self, *, db: Session, line_user_id: str) -> RenalPatient | None:
         normalized_line_user_id = str(line_user_id or '').strip()
         if not normalized_line_user_id:
             return None
-        return (
-            db.query(RenalPatient)
-            .filter(RenalPatient.enabled == True, RenalPatient.line_user_id == normalized_line_user_id)  # noqa: E712
-            .first()
-        )
+        return db.query(RenalPatient).filter(RenalPatient.line_user_id == normalized_line_user_id).first()
 
     def _list_patients_by_binding_identity(self, *, db: Session, name: str, phone: str) -> list[RenalPatient]:
         # 目的：以姓名 + 手機比對候選腎友，並處理手機格式差異。
@@ -86,7 +117,6 @@ class LineOnboardingService:
         name_rows = (
             db.query(RenalPatient)
             .filter(
-                RenalPatient.enabled == True,  # noqa: E712
                 RenalPatient.display_name == normalized_name,
             )
             .all()
@@ -232,43 +262,72 @@ class LineOnboardingService:
         session = self.get_or_create_line_session(db=db, line_user_id=line_user_id)
         session.status = 'active'
 
-        existing_patient = self._find_patient_by_line_user(db=db, line_user_id=session.line_user_id)
-        if existing_patient is not None:
-            self._sync_session_binding_from_patient(session=session, patient=existing_patient)
-            self._save_session(db=db, session=session)
-            return session, None
-
-        current_status = str(session.binding_status or 'pending_name').strip().lower()
-        if current_status in {'pending_name', 'awaiting_name'}:
-            session.binding_status = 'awaiting_name'
-            self._save_session(db=db, session=session)
-            return session, '您好，感謝加入 LINE 腎友照護。為了完成資料綁定，請先回覆您真實的姓名。'
-
+        # 目的：重新 follow 時重跑完整綁定流程。
+        # 為什麼：病患資料可能變更（例如姓名、手機、糖友身分），需再次確認避免舊資料沿用。
+        session.bound_patient_id = None
+        session.binding_name = None
+        session.binding_phone = None
+        session.bound_at = None
+        session.binding_status = 'awaiting_name'
         self._save_session(db=db, session=session)
-        return session, None
+        return session, '您好，感謝加入 LINE 腎友照護。為了完成資料綁定，請先回覆您真實的姓名。'
 
     def handle_unfollow_event(self, *, db: Session, line_user_id: str) -> None:
         normalized_line_user_id = str(line_user_id or '').strip()
         if not normalized_line_user_id:
             return
         session = db.query(LineChannelSession).filter(LineChannelSession.line_user_id == normalized_line_user_id).first()
-        if session is None:
-            return
-        session.status = 'inactive'
-        db.add(session)
+        if session is not None:
+            session.status = 'inactive'
+            db.add(session)
+
+        patient = self._find_patient_by_line_user(db=db, line_user_id=normalized_line_user_id)
+        if patient is None and session is not None and session.bound_patient_id is not None:
+            patient = db.query(RenalPatient).filter(RenalPatient.id == session.bound_patient_id).first()
+        if patient is not None:
+            patient.enabled = False
+            db.add(patient)
+
         db.commit()
 
     def try_auto_bind_patient_from_dialog(self, *, db: Session, session: LineChannelSession, inbound_text: str) -> tuple[bool, str | None]:
-        # 目的：在 LINE 文字對話中執行姓名+手機綁定狀態機。
-        # 為什麼：病患首輪對話需先確立身份，後續監測與衛教才能落在正確主檔。
+        # 目的：在 LINE 文字對話中執行姓名、手機與糖友註記綁定狀態機。
+        # 為什麼：病患首輪對話需先確立身份與糖友身分，提醒與監測規則才能正確生效。
+        binding_status = str(session.binding_status or 'pending_name').strip().lower()
+        normalized_text = str(inbound_text or '').strip()
+
+        if binding_status == 'awaiting_diabetic':
+            diabetic_answer = self._parse_diabetic_answer(text=normalized_text)
+            if diabetic_answer is None:
+                return True, '我需要確認您的資料，請回覆「是」或「否」：您是否為糖尿病患者？'
+            if not session.bound_patient_id:
+                session.binding_status = 'awaiting_name'
+                self._save_session(db=db, session=session)
+                return True, '綁定資料已逾時，請重新回覆姓名以完成綁定。'
+
+            patient = db.query(RenalPatient).filter(RenalPatient.id == session.bound_patient_id).first()
+            if patient is None:
+                session.binding_status = 'awaiting_name'
+                self._save_session(db=db, session=session)
+                return True, '找不到對應病患資料，請重新回覆姓名以完成綁定。'
+
+            patient.is_diabetic = bool(diabetic_answer)
+            db.add(patient)
+            session.binding_status = 'bound'
+            self._save_session(db=db, session=session)
+            patient_name = str(patient.display_name or '').strip() or '腎友'
+            if diabetic_answer:
+                return True, f'已完成綁定，{patient_name} 您好。後續回報請記得補上血糖數值。'
+            return True, f'已完成綁定，{patient_name} 您好。請每日早晚回報血壓、心跳與體重。'
+
         existing_patient = self._find_patient_by_line_user(db=db, line_user_id=session.line_user_id)
         if existing_patient is not None:
+            if not bool(getattr(existing_patient, 'enabled', True)):
+                return True, '目前此 LINE 帳號對應病患已停用，請聯繫主護理師協助。'
             self._sync_session_binding_from_patient(session=session, patient=existing_patient)
             self._save_session(db=db, session=session)
             return False, None
 
-        binding_status = str(session.binding_status or 'pending_name').strip().lower()
-        normalized_text = str(inbound_text or '').strip()
         if binding_status in {'pending_name', 'awaiting_name', 'manual_review'}:
             if binding_status == 'pending_name':
                 session.binding_status = 'awaiting_name'
@@ -304,6 +363,19 @@ class LineOnboardingService:
 
             matched_patient = matched_rows[0] if matched_rows else None
             if matched_patient is None:
+                line_user_bound_patient = self._find_patient_by_line_user(db=db, line_user_id=session.line_user_id)
+                if line_user_bound_patient is not None:
+                    line_user_bound_patient.display_name = patient_name
+                    line_user_bound_patient.tel_no = normalized_phone
+                    line_user_bound_patient.enabled = True
+                    db.add(line_user_bound_patient)
+                    db.flush()
+                    self._sync_session_binding_from_patient(session=session, patient=line_user_bound_patient)
+                    session.binding_phone = normalized_phone
+                    session.binding_status = 'awaiting_diabetic'
+                    self._save_session(db=db, session=session)
+                    return True, '請問您是否為糖尿病患者？請回覆「是」或「否」。'
+
                 matched_patient = RenalPatient(
                     patient_code=self._build_auto_patient_code(),
                     display_name=patient_name,
@@ -316,8 +388,9 @@ class LineOnboardingService:
                 db.flush()
                 self._sync_session_binding_from_patient(session=session, patient=matched_patient)
                 session.binding_phone = normalized_phone
+                session.binding_status = 'awaiting_diabetic'
                 self._save_session(db=db, session=session)
-                return True, f'已建立您的腎友基本資料（{patient_name}）並完成綁定，請每日早晚回報你的血壓與體重，平時若有不舒服狀況，可隨時回報，也歡迎你提出其他需求。'
+                return True, '請問您是否為糖尿病患者？請回覆「是」或「否」。'
 
             current_line_user_id = str(matched_patient.line_user_id or '').strip()
             session_line_user_id = str(session.line_user_id or '').strip()
@@ -326,13 +399,15 @@ class LineOnboardingService:
                 self._save_session(db=db, session=session)
                 return True, '找到同姓名與手機的腎友資料，但已綁定其他 LINE 帳號，已轉人工協助。'
 
+            matched_patient.enabled = True
             matched_patient.line_user_id = session_line_user_id
             db.add(matched_patient)
             db.flush()
             self._sync_session_binding_from_patient(session=session, patient=matched_patient)
             session.binding_phone = normalized_phone
+            session.binding_status = 'awaiting_diabetic'
             self._save_session(db=db, session=session)
-            return True, f'已找到您的腎友基本資料並完成綁定，{patient_name} 您可以開始回報今日身體狀況。'
+            return True, '請問您是否為糖尿病患者？請回覆「是」或「否」。'
 
         session.binding_status = 'awaiting_name'
         self._save_session(db=db, session=session)

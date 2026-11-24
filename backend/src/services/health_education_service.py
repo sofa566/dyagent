@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import time
 import uuid
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
@@ -14,15 +16,19 @@ from src.api.errors import not_found_error, validation_error
 from src.core.config import settings
 from src.core.logging import get_logger
 from src.models import (
+    GraphIngestJob,
     HealthEducationContent,
     HealthEducationDeliveryLog,
     HealthEducationSourceRule,
     LineChannelSession,
     RenalPatient,
     User,
+    WebSearchExecutionLog,
+    WebSearchQueryState,
 )
 from src.models.renal_care import ScheduledTaskTemplate
 from src.services.chat_router import ChatRouter
+from src.services.graphrag.graph_ingest_service import graph_ingest_service
 from src.services.llm_client import LLMClient
 
 logger = get_logger(__name__)
@@ -35,7 +41,7 @@ SOURCE_POLICY_REVIEW_REQUIRED = 'review_required'
 SOURCE_POLICY_BLOCKED = 'blocked'
 DEFAULT_IMPORT_SOURCE_NAME = 'mcp-firecrawl-search'
 DEFAULT_IMPORT_TOPIC = '請搜尋近期可用於腎友的衛教重點'
-DEFAULT_IMPORT_LIMIT = 5
+DEFAULT_IMPORT_LIMIT = 10
 MAX_IMPORT_LIMIT = 10
 MAX_AGENT_OUTPUT_DEBUG_CHARS = 2000
 MAX_IMPORT_SKIP_DETAILS = 20
@@ -43,6 +49,7 @@ DEFAULT_DISPATCH_COOLDOWN_DAYS = 30
 MAX_DISPATCH_COOLDOWN_DAYS = 180
 MCP_SEARCH_TOOL_NAME = 'firecrawl-mcp'
 MCP_SEARCH_TARGET_TOOL_NAME = 'firecrawl_search'
+ALLOWED_GRAPH_INGEST_STATUS = {'queued', 'success', 'review_required', 'failed'}
 PLACEHOLDER_SOURCE_DOMAINS = {
     'example.com',
     'example.org',
@@ -51,6 +58,12 @@ PLACEHOLDER_SOURCE_DOMAINS = {
 }
 CHINESE_DOMAIN_SUFFIXES = ('.tw', '.台灣', '.台湾', '.hk', '.mo')
 CHINESE_PATH_HINTS = ('/zh', '/zh-tw', '/tw', '/taiwan', '/chinese')
+ALLOWED_WEB_SEARCH_OPERATORS = {'AND', 'OR'}
+ALLOWED_WEB_SEARCH_SORTS = {'relevance', 'date'}
+ALLOWED_WEB_SEARCH_TIME_RANGES = {'24h', '7d', '30d', 'all'}
+ALLOWED_WEB_SEARCH_RESUME_MODES = {'continue', 'reset'}
+MAX_WEB_SEARCH_KEYWORDS = 8
+MAX_WEB_SEARCH_KEYWORD_LENGTH = 120
 
 
 class HealthEducationService:
@@ -93,12 +106,25 @@ class HealthEducationService:
         total_pages = max(1, (total_count + safe_page_size - 1) // safe_page_size) if total_count > 0 else 1
         safe_page = min(safe_page, total_pages)
         offset_value = (safe_page - 1) * safe_page_size
-        rows = (
-            query.order_by(HealthEducationContent.created_at.desc(), HealthEducationContent.id.desc())
-            .offset(offset_value)
-            .limit(safe_page_size)
-            .all()
-        )
+        if normalized_status == 'sent':
+            rows = (
+                query.order_by(
+                    HealthEducationContent.last_sent_at.is_(None),
+                    HealthEducationContent.last_sent_at.desc(),
+                    HealthEducationContent.created_at.desc(),
+                    HealthEducationContent.id.desc(),
+                )
+                .offset(offset_value)
+                .limit(safe_page_size)
+                .all()
+            )
+        else:
+            rows = (
+                query.order_by(HealthEducationContent.created_at.desc(), HealthEducationContent.id.desc())
+                .offset(offset_value)
+                .limit(safe_page_size)
+                .all()
+            )
         return {
             'ok': True,
             'items': [self._serialize_content(db=db, row=row) for row in rows],
@@ -226,31 +252,128 @@ class HealthEducationService:
         # 為什麼：避免流程依賴特定 Agent，讓營運可直接透過工具取得可追溯來源。
         if not isinstance(payload, dict):
             raise validation_error('payload 格式錯誤')
-        source_name = str(payload.get('agent_name') or payload.get('source_name') or DEFAULT_IMPORT_SOURCE_NAME).strip() or DEFAULT_IMPORT_SOURCE_NAME
-        search_topic = str(payload.get('topic') or DEFAULT_IMPORT_TOPIC).strip() or DEFAULT_IMPORT_TOPIC
-        requested_limit = self._normalize_import_limit(raw_limit=payload.get('limit'))
+        request_started_at = time.perf_counter()
+        normalized_request = self._normalize_web_search_request(payload=payload)
+        source_name = str(normalized_request.get('source_name') or DEFAULT_IMPORT_SOURCE_NAME)
+        search_topic = str(normalized_request.get('topic_legacy') or DEFAULT_IMPORT_TOPIC)
+        requested_limit = int(normalized_request.get('limit') or DEFAULT_IMPORT_LIMIT)
+
+        trusted_domains, _, _, _ = self._get_effective_source_rule_sets(db=db)
+        include_domains = sorted({self._strip_www_prefix(domain=domain) for domain in trusted_domains if domain})
+        normalized_request['include_domains'] = include_domains
+        query_state_context = self._resolve_web_search_query_state(
+            db=db,
+            current_user=current_user,
+            normalized_request=normalized_request,
+        )
+        query_state_row = query_state_context['row']
+        offset_start = int(query_state_context.get('offset_start') or 0)
+        cursor = str(query_state_context.get('cursor') or '').strip()
+        resume_mode = str(query_state_context.get('resume_mode') or 'continue')
 
         router = ChatRouter()
         mcp_search_context = self._collect_mcp_search_context(
             router=router,
             db=db,
-            topic=search_topic,
-            limit=requested_limit,
+            normalized_request=normalized_request,
+            offset_start=offset_start,
+            cursor=cursor,
         )
+        paging_context = mcp_search_context.get('paging') if isinstance(mcp_search_context.get('paging'), dict) else {}
+        offset_next = int(paging_context.get('offset_next') or offset_start)
+        has_more = bool(paging_context.get('has_more'))
+        cursor_next = str(paging_context.get('cursor_next') or '').strip()
+
+        now = datetime.now()
+        query_state_row.offset_next = max(0, offset_next)
+        query_state_row.has_more = has_more
+        query_state_row.cursor = cursor_next or None
+        query_state_row.last_executed_at = now
+        if bool(mcp_search_context.get('call_ok')):
+            query_state_row.last_success_at = now
+        query_state_row.page_size = requested_limit
+        query_state_row.version = int(query_state_row.version or 1) + 1
+        state_ttl_minutes = max(1, int(getattr(settings, 'HEALTH_EDUCATION_SEARCH_STATE_TTL_MINUTES', 10080) or 10080))
+        cursor_ttl_minutes = max(1, int(getattr(settings, 'HEALTH_EDUCATION_SEARCH_CURSOR_TTL_MINUTES', 1440) or 1440))
+        query_state_row.expires_at = now + timedelta(minutes=(cursor_ttl_minutes if cursor_next else state_ttl_minutes))
+        db.add(query_state_row)
+
+        query_summary = {
+            'keywords': list(normalized_request.get('keywords') or []),
+            'operator': str(normalized_request.get('operator') or 'AND'),
+            'sort': str(normalized_request.get('sort') or 'relevance'),
+            'time_range': str(normalized_request.get('time_range') or '30d'),
+        }
+        query_state_response = self._build_query_state_response(
+            row=query_state_row,
+            resume_mode=resume_mode,
+            offset_start=offset_start,
+            offset_next=offset_next,
+            has_more=has_more,
+            cursor_next=cursor_next,
+        )
+
         if mcp_search_context.get('items'):
-            import_response = self.import_candidate_contents(
-                db=db,
-                payload={'agent_name': source_name, 'items': mcp_search_context.get('items')},
-                current_user=current_user,
-            )
+            auto_import = bool(normalized_request.get('auto_import', True))
+            if auto_import:
+                import_response = self.import_candidate_contents(
+                    db=db,
+                    payload={'agent_name': source_name, 'items': mcp_search_context.get('items')},
+                    current_user=current_user,
+                )
+            else:
+                import_response = {
+                    'ok': True,
+                    'agent_name': source_name,
+                    'source_name': source_name,
+                    'created': 0,
+                    'skipped_duplicate': 0,
+                    'skipped_blocked': 0,
+                    'skipped_invalid': 0,
+                    'skipped_unreachable': 0,
+                    'skipped_non_chinese': 0,
+                    'skipped_not_trusted': 0,
+                    'skipped_items': [],
+                    'items': [],
+                    'candidates': list(mcp_search_context.get('items') or []),
+                }
+
             import_response['source_name'] = source_name
             import_response['topic'] = search_topic
             import_response['requested_limit'] = requested_limit
             import_response['parsed_items'] = len(mcp_search_context.get('items') or [])
-            import_response['mcp_raw_output_preview'] = self._trim_debug_text(raw_text='（無 Agent 模式：直接使用 firecrawl-mcp 搜尋結果）')
+            import_response['query'] = query_summary
+            import_response['query_state'] = query_state_response
+            import_response['mcp_raw_output_preview'] = self._trim_debug_text(raw_text=str(mcp_search_context.get('prompt_context') or ''))
             import_response['mcp_retry_output_preview'] = self._trim_debug_text(raw_text='')
             import_response['mcp_search'] = mcp_search_context
+
+            duration_ms = int((time.perf_counter() - request_started_at) * 1000)
+            self._append_web_search_execution_log(
+                db=db,
+                current_user=current_user,
+                query_state_row=query_state_row,
+                source_name=source_name,
+                normalized_request=normalized_request,
+                mcp_search_context=mcp_search_context,
+                parsed_items=int(import_response.get('parsed_items') or 0),
+                created_items=int(import_response.get('created') or 0),
+                success=True,
+                error_code='',
+                error_message='',
+                duration_ms=duration_ms,
+            )
+            if not auto_import:
+                db.commit()
             return self._apply_mcp_response_aliases(response_payload=import_response)
+
+        if not bool(mcp_search_context.get('call_ok')):
+            execution_error_code = 'mcp_call_failed'
+            execution_error_message = 'MCP 搜尋呼叫失敗，請檢查工具連線或參數。'
+        else:
+            execution_error_code = 'empty_candidates'
+            execution_error_message = 'MCP 搜尋已完成，但未產生可匯入候選內容（可能是搜尋結果為空或回傳格式不符）。'
+
         logger.warning(
             'health_education_mcp_import.no_candidates',
             topic=search_topic,
@@ -263,6 +386,8 @@ class HealthEducationService:
             'topic': search_topic,
             'requested_limit': requested_limit,
             'parsed_items': 0,
+            'query': query_summary,
+            'query_state': query_state_response,
             'created': 0,
             'skipped_duplicate': 0,
             'skipped_blocked': 0,
@@ -272,12 +397,81 @@ class HealthEducationService:
             'skipped_not_trusted': 0,
             'skipped_items': [],
             'items': [],
-            'mcp_raw_output_preview': self._trim_debug_text(raw_text='（無 Agent 模式：MCP 搜尋未產生可匯入候選）'),
+            'mcp_raw_output_preview': self._trim_debug_text(raw_text=''),
             'mcp_retry_output_preview': self._trim_debug_text(raw_text=''),
-            'mcp_error': 'MCP 搜尋已完成，但未產生可匯入候選內容（可能是搜尋結果為空或回傳格式不符）。',
+            'mcp_error': execution_error_message,
             'mcp_search': mcp_search_context,
         }
+
+        duration_ms = int((time.perf_counter() - request_started_at) * 1000)
+        self._append_web_search_execution_log(
+            db=db,
+            current_user=current_user,
+            query_state_row=query_state_row,
+            source_name=source_name,
+            normalized_request=normalized_request,
+            mcp_search_context=mcp_search_context,
+            parsed_items=0,
+            created_items=0,
+            success=False,
+            error_code=execution_error_code,
+            error_message=execution_error_message,
+            duration_ms=duration_ms,
+        )
+        db.commit()
         return self._apply_mcp_response_aliases(response_payload=empty_import_response)
+
+    def list_web_search_query_states(self, *, db: Session, current_user: User | None, limit: int) -> dict:
+        # 目的：列出目前使用者可選擇的 Web 搜尋歷史狀態。
+        # 為什麼：前端需提供多欄位下拉選擇舊查詢，讓營運可快速續查或切換過往條件。
+        safe_limit = max(1, min(int(limit or 20), 100))
+        user_id = str(getattr(current_user, 'id', '') or '').strip() or None
+        query = db.query(WebSearchQueryState)
+        if user_id:
+            query = query.filter(WebSearchQueryState.user_id == user_id)
+        else:
+            query = query.filter(WebSearchQueryState.user_id.is_(None))
+        rows = (
+            query.order_by(
+                WebSearchQueryState.last_executed_at.is_(None),
+                WebSearchQueryState.last_executed_at.desc(),
+                WebSearchQueryState.updated_at.desc(),
+            )
+            .limit(safe_limit)
+            .all()
+        )
+        return {
+            'ok': True,
+            'items': [self._serialize_web_search_query_state(row=row) for row in rows],
+            'limit': safe_limit,
+            'count': len(rows),
+        }
+
+    def delete_web_search_query_state(self, *, db: Session, current_user: User | None, query_state_id: str) -> dict:
+        # 目的：刪除單筆 Web 搜尋條件狀態與其執行紀錄。
+        # 為什麼：營運需要移除過期或不再使用的搜尋配置，維持下拉清單可用性。
+        normalized_query_state_id = str(query_state_id or '').strip()
+        if not normalized_query_state_id:
+            raise validation_error('query_state_id 不可為空')
+        user_id = str(getattr(current_user, 'id', '') or '').strip() or None
+        row = db.query(WebSearchQueryState).filter(WebSearchQueryState.id == normalized_query_state_id).first()
+        if row is None:
+            raise not_found_error('WebSearchQueryState', normalized_query_state_id)
+        row_user_id = str(getattr(row, 'user_id', '') or '').strip() or None
+        if row_user_id != user_id:
+            raise validation_error('無法刪除其他使用者的搜尋狀態')
+        deleted_logs = (
+            db.query(WebSearchExecutionLog)
+            .filter(WebSearchExecutionLog.query_state_id == row.id)
+            .delete(synchronize_session=False)
+        )
+        db.delete(row)
+        db.commit()
+        return {
+            'ok': True,
+            'deleted_query_state_id': normalized_query_state_id,
+            'deleted_logs': int(deleted_logs or 0),
+        }
 
     def _is_source_url_accessible(self, *, source_url: str) -> bool:
         # 目的：確認候選來源連結可被實際存取。
@@ -493,14 +687,24 @@ class HealthEducationService:
         return {'ok': True, 'deleted_rule_id': str(rule_id)}
 
     def approve_content(self, *, db: Session, content_id: str, current_user: User | None) -> dict:
+        # 目的：核准內容並建立圖譜 ingest 佇列任務。
+        # 為什麼：核准動作需快速回應，避免前端等待 LLM/Neo4j 耗時流程。
         row = self._get_content_or_error(db=db, content_id=content_id)
         row.status = 'approved'
         row.approved_by_user_id = str(getattr(current_user, 'id', '') or '') or None
         row.approved_at = datetime.now()
         db.add(row)
+        db.flush()
+        ingest_result = graph_ingest_service.enqueue_approved_health_education(db=db, content=row)
+        if not isinstance(ingest_result, dict):
+            ingest_result = {'ok': False, 'queued': False}
         db.commit()
         db.refresh(row)
-        return {'ok': True, 'item': self._serialize_content(db=db, row=row)}
+        return {
+            'ok': True,
+            'item': self._serialize_content(db=db, row=row),
+            'graph_ingest': ingest_result,
+        }
 
     def reject_content(self, *, db: Session, content_id: str, current_user: User | None) -> dict:
         row = self._get_content_or_error(db=db, content_id=content_id)
@@ -527,7 +731,7 @@ class HealthEducationService:
             raise validation_error('內容尚未核准，無法發送')
 
         normalized_audience_rule = self._normalize_audience_rule(audience_rule=audience_rule)
-        patient_rows = self._resolve_patients_by_audience(db=db, audience_rule=normalized_audience_rule)
+        patient_rows = self._resolve_patients_by_audience(db=db, audience_rule=normalized_audience_rule, include_disabled=True)
         active_binding_map = self._build_active_line_binding_map(db=db)
         scheduled_count = 0
         sent_count = 0
@@ -537,6 +741,19 @@ class HealthEducationService:
 
         for patient in patient_rows:
             scheduled_count += 1
+            if not bool(getattr(patient, 'enabled', True)):
+                skipped_count += 1
+                self._append_delivery_log(
+                    db=db,
+                    content_id=str(row.id),
+                    patient_id=str(patient.id),
+                    line_user_id=None,
+                    audience_rule=normalized_audience_rule,
+                    trigger_source=trigger_source,
+                    status='skipped',
+                    detail='病患已停用，略過衛教發送',
+                )
+                continue
             line_user_id = self._resolve_patient_line_user_id(patient=patient, active_binding_map=active_binding_map)
             if not line_user_id:
                 skipped_count += 1
@@ -694,6 +911,72 @@ class HealthEducationService:
             ],
         }
 
+    def list_graph_ingest_jobs(
+        self,
+        *,
+        db: Session,
+        content_id: str,
+        status: str,
+        approved_only: bool,
+        limit: int,
+    ) -> dict:
+        # 目的：查詢衛教文章圖譜入庫任務，供前端除錯檢視。
+        # 為什麼：approved 後改為背景任務，需提供可觀測的任務狀態與產出資料。
+        safe_limit = max(1, min(int(limit or 100), 500))
+        normalized_content_id = str(content_id or '').strip()
+        normalized_status = str(status or '').strip().lower()
+        if normalized_status and normalized_status not in ALLOWED_GRAPH_INGEST_STATUS:
+            raise validation_error('status 僅支援 queued/success/review_required/failed')
+
+        query = db.query(GraphIngestJob).filter(GraphIngestJob.source_type == 'health_education_content')
+        if normalized_content_id:
+            query = query.filter(GraphIngestJob.source_id == normalized_content_id)
+        if normalized_status:
+            query = query.filter(GraphIngestJob.status == normalized_status)
+        job_rows = query.order_by(GraphIngestJob.created_at.desc()).limit(safe_limit).all()
+
+        content_id_rows = [str(getattr(job_row, 'source_id', '') or '').strip() for job_row in job_rows]
+        valid_content_ids = [item for item in content_id_rows if item]
+        content_rows = (
+            db.query(HealthEducationContent)
+            .filter(HealthEducationContent.id.in_(valid_content_ids))
+            .all()
+            if valid_content_ids
+            else []
+        )
+        content_map = {str(content_row.id): content_row for content_row in content_rows}
+
+        output_rows: list[dict] = []
+        for job_row in job_rows:
+            related_content = content_map.get(str(job_row.source_id or ''))
+            if approved_only and (related_content is None or str(related_content.status or '').strip().lower() != 'approved'):
+                continue
+            output_rows.append(
+                {
+                    'id': str(job_row.id),
+                    'source_type': str(job_row.source_type or ''),
+                    'source_id': str(job_row.source_id or ''),
+                    'status': str(job_row.status or ''),
+                    'error_code': str(job_row.error_code or ''),
+                    'error_message': str(job_row.error_message or ''),
+                    'source_snapshot': dict(job_row.source_snapshot or {}),
+                    'extracted_payload': dict(job_row.extracted_payload or {}),
+                    'validated_payload': dict(job_row.validated_payload or {}),
+                    'cypher_statements': list(job_row.cypher_statements or []),
+                    'created_at': job_row.created_at.isoformat() if job_row.created_at else None,
+                    'updated_at': job_row.updated_at.isoformat() if job_row.updated_at else None,
+                    'content': self._serialize_content(db=db, row=related_content) if related_content is not None else None,
+                }
+            )
+
+        return {
+            'ok': True,
+            'items': output_rows,
+            'count': len(output_rows),
+            'limit': safe_limit,
+            'approved_only': bool(approved_only),
+        }
+
     def delete_content(self, *, db: Session, content_id: str) -> dict:
         # 目的：刪除單筆衛教內容與其投遞紀錄。
         # 為什麼：營運需要清除失效或誤匯入內容，避免列表污染。
@@ -770,26 +1053,283 @@ class HealthEducationService:
             raise validation_error('limit 需大於 0')
         return min(requested_limit, MAX_IMPORT_LIMIT)
 
-    def _collect_mcp_search_context(self, *, router: ChatRouter, db: Session, topic: str, limit: int) -> dict:
-        # 目的：強制先呼叫 firecrawl-mcp 取得可追溯搜尋結果。
-        # 為什麼：當 Agent 未觸發工具時，需先建立真實來源上下文，降低虛構網址風險。
+    def _normalize_web_search_request(self, *, payload: dict) -> dict:
+        # 目的：把一鍵搜尋輸入正規化為穩定結構，供查詢狀態與工具呼叫共用。
+        # 為什麼：同語意查詢若格式不同，會造成分頁進度無法續接與重複匯入。
+        source_name = str(payload.get('agent_name') or payload.get('source_name') or DEFAULT_IMPORT_SOURCE_NAME).strip() or DEFAULT_IMPORT_SOURCE_NAME
+        topic = str(payload.get('topic') or '').strip()
+        raw_keywords = payload.get('keywords') if isinstance(payload.get('keywords'), list) else []
+        normalized_keywords = self._normalize_search_keywords(raw_keywords=raw_keywords, fallback_topic=topic)
+        operator = self._normalize_search_operator(raw_operator=payload.get('operator'))
+        sort = self._normalize_search_sort(raw_sort=payload.get('sort'))
+        time_range = self._normalize_search_time_range(raw_time_range=payload.get('time_range'))
+        resume_mode = self._normalize_search_resume_mode(raw_resume_mode=payload.get('resume_mode'))
+        query_state_id = str(payload.get('query_state_id') or '').strip()
+        requested_limit = self._normalize_import_limit(raw_limit=payload.get('limit'))
+        query_text = self._build_search_query_text(keywords=normalized_keywords, operator=operator)
+        legacy_topic = topic or query_text
+        return {
+            'source_name': source_name,
+            'topic_legacy': legacy_topic,
+            'keywords': normalized_keywords,
+            'operator': operator,
+            'sort': sort,
+            'time_range': time_range,
+            'limit': requested_limit,
+            'resume_mode': resume_mode,
+            'query_state_id': query_state_id,
+            'query_text': query_text,
+            'auto_import': bool(payload.get('auto_import', True)),
+            'include_domains': [],
+        }
+
+    def _normalize_search_keywords(self, *, raw_keywords: list, fallback_topic: str) -> list[str]:
+        # 目的：清理關鍵字列表並移除空值/重複值。
+        # 為什麼：維持查詢指紋穩定，避免因空白與重複詞造成狀態碎片化。
+        normalized_keywords: list[str] = []
+        seen_keywords: set[str] = set()
+        for raw_keyword in raw_keywords:
+            normalized_keyword = str(raw_keyword or '').strip()
+            if not normalized_keyword:
+                continue
+            normalized_keyword = re.sub(r'\s+', ' ', normalized_keyword)[:MAX_WEB_SEARCH_KEYWORD_LENGTH]
+            dedupe_key = normalized_keyword.lower()
+            if dedupe_key in seen_keywords:
+                continue
+            seen_keywords.add(dedupe_key)
+            normalized_keywords.append(normalized_keyword)
+            if len(normalized_keywords) >= MAX_WEB_SEARCH_KEYWORDS:
+                break
+        if normalized_keywords:
+            return normalized_keywords
+        fallback_keyword = str(fallback_topic or DEFAULT_IMPORT_TOPIC).strip() or DEFAULT_IMPORT_TOPIC
+        return [fallback_keyword[:MAX_WEB_SEARCH_KEYWORD_LENGTH]]
+
+    def _normalize_search_operator(self, *, raw_operator: object) -> str:
+        normalized_operator = str(raw_operator or 'AND').strip().upper() or 'AND'
+        if normalized_operator not in ALLOWED_WEB_SEARCH_OPERATORS:
+            raise validation_error('operator 僅支援 AND/OR')
+        return normalized_operator
+
+    def _normalize_search_sort(self, *, raw_sort: object) -> str:
+        normalized_sort = str(raw_sort or 'relevance').strip().lower() or 'relevance'
+        if normalized_sort not in ALLOWED_WEB_SEARCH_SORTS:
+            raise validation_error('sort 僅支援 relevance/date')
+        return normalized_sort
+
+    def _normalize_search_time_range(self, *, raw_time_range: object) -> str:
+        normalized_time_range = str(raw_time_range or '30d').strip().lower() or '30d'
+        if normalized_time_range not in ALLOWED_WEB_SEARCH_TIME_RANGES:
+            raise validation_error('time_range 僅支援 24h/7d/30d/all')
+        return normalized_time_range
+
+    def _normalize_search_resume_mode(self, *, raw_resume_mode: object) -> str:
+        normalized_resume_mode = str(raw_resume_mode or 'continue').strip().lower() or 'continue'
+        if normalized_resume_mode not in ALLOWED_WEB_SEARCH_RESUME_MODES:
+            raise validation_error('resume_mode 僅支援 continue/reset')
+        return normalized_resume_mode
+
+    def _build_search_query_text(self, *, keywords: list[str], operator: str) -> str:
+        if len(keywords) == 1:
+            return str(keywords[0]).strip()
+        quoted_keywords = [f'"{str(keyword).replace(chr(34), "").strip()}"' for keyword in keywords]
+        return f' {operator} '.join(quoted_keywords)
+
+    def _build_web_search_fingerprint(self, *, normalized_request: dict) -> str:
+        # 目的：為查詢條件建立穩定指紋。
+        # 為什麼：同條件需命中同一狀態列，才能從上次 offset/cursor 繼續查詢。
+        normalized_keywords = sorted({str(keyword or '').strip().lower() for keyword in normalized_request.get('keywords') or [] if str(keyword or '').strip()})
+        normalized_include_domains = sorted({str(domain or '').strip().lower() for domain in normalized_request.get('include_domains') or [] if str(domain or '').strip()})
+        fingerprint_payload = {
+            'keywords': normalized_keywords,
+            'operator': str(normalized_request.get('operator') or 'AND').upper(),
+            'sort': str(normalized_request.get('sort') or 'relevance').lower(),
+            'time_range': str(normalized_request.get('time_range') or '30d').lower(),
+            'include_domains': normalized_include_domains,
+        }
+        fingerprint_text = json.dumps(fingerprint_payload, ensure_ascii=False, sort_keys=True)
+        return f"sha256:{hashlib.sha256(fingerprint_text.encode('utf-8')).hexdigest()}"
+
+    def _resolve_web_search_query_state(self, *, db: Session, current_user: User | None, normalized_request: dict) -> dict:
+        # 目的：依查詢條件指紋取得可續抓的查詢狀態。
+        # 為什麼：需同時支援 continue/reset 與 TTL 過期重置，確保分頁行為可預測。
+        user_id = str(getattr(current_user, 'id', '') or '').strip() or None
+        fingerprint = self._build_web_search_fingerprint(normalized_request=normalized_request)
+        normalized_request['fingerprint'] = fingerprint
+
+        requested_state_id = str(normalized_request.get('query_state_id') or '').strip()
+        state_by_id = None
+        if requested_state_id:
+            state_by_id = db.query(WebSearchQueryState).filter(WebSearchQueryState.id == requested_state_id).first()
+            if state_by_id is not None and str(getattr(state_by_id, 'user_id', '') or '') != str(user_id or ''):
+                state_by_id = None
+            if state_by_id is not None and str(getattr(state_by_id, 'fingerprint', '') or '') != fingerprint:
+                state_by_id = None
+
+        state_by_fingerprint = (
+            db.query(WebSearchQueryState)
+            .filter(WebSearchQueryState.user_id == user_id, WebSearchQueryState.fingerprint == fingerprint)
+            .first()
+        )
+
+        query_state_row = state_by_fingerprint if state_by_fingerprint is not None else state_by_id
+        if query_state_row is None:
+            query_state_row = WebSearchQueryState(user_id=user_id, fingerprint=fingerprint, created_at=datetime.now())
+
+        is_expired = self._is_web_search_state_expired(row=query_state_row)
+        resume_mode = str(normalized_request.get('resume_mode') or 'continue')
+        if resume_mode == 'reset' or is_expired:
+            offset_start = 0
+            cursor = ''
+            query_state_row.offset_next = 0
+            query_state_row.cursor = None
+            query_state_row.has_more = True
+        else:
+            offset_start = max(0, int(getattr(query_state_row, 'offset_next', 0) or 0))
+            cursor = str(getattr(query_state_row, 'cursor', '') or '').strip()
+
+        query_state_row.query_payload = {
+            'keywords': list(normalized_request.get('keywords') or []),
+            'operator': str(normalized_request.get('operator') or 'AND'),
+            'sort': str(normalized_request.get('sort') or 'relevance'),
+            'time_range': str(normalized_request.get('time_range') or '30d'),
+            'include_domains': list(normalized_request.get('include_domains') or []),
+        }
+        query_state_row.keywords = list(normalized_request.get('keywords') or [])
+        query_state_row.operator = str(normalized_request.get('operator') or 'AND')
+        query_state_row.sort = str(normalized_request.get('sort') or 'relevance')
+        query_state_row.time_range = str(normalized_request.get('time_range') or '30d')
+        query_state_row.include_domains = list(normalized_request.get('include_domains') or [])
+        query_state_row.page_size = int(normalized_request.get('limit') or DEFAULT_IMPORT_LIMIT)
+        db.add(query_state_row)
+        db.flush()
+        return {
+            'row': query_state_row,
+            'offset_start': offset_start,
+            'cursor': cursor,
+            'resume_mode': resume_mode,
+        }
+
+    def _is_web_search_state_expired(self, *, row: WebSearchQueryState) -> bool:
+        expires_at = getattr(row, 'expires_at', None)
+        if expires_at is None:
+            return False
+        return expires_at <= datetime.now()
+
+    def _build_query_state_response(
+        self,
+        *,
+        row: WebSearchQueryState,
+        resume_mode: str,
+        offset_start: int,
+        offset_next: int,
+        has_more: bool,
+        cursor_next: str,
+    ) -> dict:
+        # 目的：把查詢狀態轉為 API 回應用的穩定結構。
+        # 為什麼：前端需直接顯示目前分頁進度與續查資訊，避免自行推導造成誤差。
+        return {
+            'id': str(row.id),
+            'fingerprint': str(row.fingerprint or ''),
+            'resume_mode': resume_mode,
+            'offset_start': max(0, int(offset_start or 0)),
+            'offset_next': max(0, int(offset_next or 0)),
+            'has_more': bool(has_more),
+            'cursor': str(cursor_next or ''),
+            'last_executed_at': row.last_executed_at.isoformat() if row.last_executed_at else None,
+            'expires_at': row.expires_at.isoformat() if row.expires_at else None,
+            'version': int(row.version or 1),
+        }
+
+    def _append_web_search_execution_log(
+        self,
+        *,
+        db: Session,
+        current_user: User | None,
+        query_state_row: WebSearchQueryState,
+        source_name: str,
+        normalized_request: dict,
+        mcp_search_context: dict,
+        parsed_items: int,
+        created_items: int,
+        success: bool,
+        error_code: str,
+        error_message: str,
+        duration_ms: int,
+    ) -> None:
+        # 目的：保存每次 Web 搜尋執行摘要。
+        # 為什麼：搜尋與匯入跨多次操作，需可回溯每次參數、結果與錯誤型態。
+        request_payload = {
+            'keywords': list(normalized_request.get('keywords') or []),
+            'operator': str(normalized_request.get('operator') or 'AND'),
+            'sort': str(normalized_request.get('sort') or 'relevance'),
+            'time_range': str(normalized_request.get('time_range') or '30d'),
+            'limit': int(normalized_request.get('limit') or DEFAULT_IMPORT_LIMIT),
+            'resume_mode': str(normalized_request.get('resume_mode') or 'continue'),
+        }
+        result_summary = {
+            'call_ok': bool(mcp_search_context.get('call_ok')),
+            'parsed_items': max(0, int(parsed_items or 0)),
+            'created': max(0, int(created_items or 0)),
+            'offset_start': int((mcp_search_context.get('paging') or {}).get('offset_start') or 0),
+            'offset_next': int((mcp_search_context.get('paging') or {}).get('offset_next') or 0),
+            'has_more': bool((mcp_search_context.get('paging') or {}).get('has_more')),
+        }
+        db.add(
+            WebSearchExecutionLog(
+                query_state_id=str(getattr(query_state_row, 'id', '') or '') or None,
+                user_id=str(getattr(current_user, 'id', '') or '') or None,
+                source_name=source_name,
+                mcp_tool_name=str(mcp_search_context.get('mcp_tool_name') or MCP_SEARCH_TOOL_NAME),
+                request_payload=request_payload,
+                result_summary=result_summary,
+                success=bool(success),
+                error_code=str(error_code or '').strip() or None,
+                error_message=str(error_message or '').strip() or None,
+                duration_ms=max(0, int(duration_ms or 0)),
+            )
+        )
+
+    def _serialize_web_search_query_state(self, *, row: WebSearchQueryState) -> dict:
+        # 目的：序列化單筆搜尋狀態供前端下拉選單顯示與回填。
+        # 為什麼：前端需穩定欄位格式，避免直接依 ORM 欄位名稱耦合造成兼容風險。
+        keywords = row.keywords if isinstance(row.keywords, list) else []
+        include_domains = row.include_domains if isinstance(row.include_domains, list) else []
+        created_at = row.created_at if row.created_at else (row.last_executed_at if row.last_executed_at else row.updated_at)
+        return {
+            'id': str(row.id),
+            'fingerprint': str(row.fingerprint or ''),
+            'keywords': [str(keyword or '').strip() for keyword in keywords if str(keyword or '').strip()],
+            'operator': str(row.operator or 'AND'),
+            'sort': str(row.sort or 'relevance'),
+            'time_range': str(row.time_range or '30d'),
+            'include_domains': [str(domain or '').strip() for domain in include_domains if str(domain or '').strip()],
+            'page_size': int(row.page_size or DEFAULT_IMPORT_LIMIT),
+            'offset_next': max(0, int(row.offset_next or 0)),
+            'has_more': bool(row.has_more),
+            'last_executed_at': row.last_executed_at.isoformat() if row.last_executed_at else None,
+            'expires_at': row.expires_at.isoformat() if row.expires_at else None,
+            'created_at': created_at.isoformat() if created_at else None,
+            'updated_at': row.updated_at.isoformat() if row.updated_at else None,
+        }
+
+    def _collect_mcp_search_context(self, *, router: ChatRouter, db: Session, normalized_request: dict, offset_start: int, cursor: str) -> dict:
+        # 目的：根據查詢條件與分頁狀態呼叫 MCP 搜尋並回傳本次頁面候選。
+        # 為什麼：同時支援 cursor 優先與 offset fallback，確保每次搜尋能拿到新的結果批次。
         mcp_call_session_id = f'health-education-mcp-search-{uuid.uuid4()}'
-        trusted_domains, _, _, _ = self._get_effective_source_rule_sets(db=db)
-        include_domains = sorted({self._strip_www_prefix(domain=domain) for domain in trusted_domains if domain})
-        payload_candidates = [
-            {
-                'query': topic,
-                'limit': limit,
-                'includeDomains': include_domains,
-                'sources': [{'type': 'web'}],
-            },
-            {
-                'query': topic,
-                'limit': limit,
-                'includeDomains': include_domains,
-            },
-            {'query': topic, 'limit': limit},
-        ]
+        requested_limit = max(1, int(normalized_request.get('limit') or DEFAULT_IMPORT_LIMIT))
+        max_scan_limit = max(1, int(getattr(settings, 'HEALTH_EDUCATION_SEARCH_MAX_SCAN_LIMIT', 100) or 100))
+        use_cursor_mode = bool(str(cursor or '').strip())
+        if use_cursor_mode:
+            scan_limit = min(max_scan_limit, requested_limit + 1)
+        else:
+            scan_limit = min(max_scan_limit, offset_start + requested_limit + 1)
+
+        payload_candidates = self._build_mcp_payload_candidates(
+            normalized_request=normalized_request,
+            scan_limit=scan_limit,
+            cursor=cursor,
+        )
         call_attempts: list[dict] = []
         successful_result: dict | None = None
 
@@ -826,33 +1366,100 @@ class HealthEducationService:
 
         extracted_items = self._extract_candidates_from_mcp_result(
             mcp_result=(successful_result or {}).get('result', {}),
-            limit=limit,
+            limit=scan_limit,
         )
+        if use_cursor_mode:
+            page_pool = list(extracted_items[: requested_limit + 1])
+        else:
+            page_pool = list(extracted_items[offset_start: offset_start + requested_limit + 1])
+        page_items = list(page_pool[:requested_limit])
+        has_more = len(page_pool) > requested_limit
+        offset_next = offset_start + len(page_items)
+        cursor_next = ''
+        if has_more and successful_result is not None:
+            cursor_next = self._extract_next_cursor_from_mcp_result(mcp_result=(successful_result or {}).get('result', {}))
+
         if successful_result is not None and not extracted_items:
             logger.warning(
                 'health_education_agent_import.mcp_search_empty_extract',
                 source='mcp_only',
-                topic=topic,
+                topic=str(normalized_request.get('topic_legacy') or ''),
                 mcp_tool_name=MCP_SEARCH_TOOL_NAME,
                 mcp_result_preview=self._trim_debug_text(raw_text=json.dumps((successful_result or {}).get('result', {}), ensure_ascii=False)),
             )
-        prompt_context = self._build_mcp_prompt_context(items=extracted_items)
+        prompt_context = self._build_mcp_prompt_context(items=page_items)
         logger.info(
             'health_education_agent_import.mcp_search',
             source='mcp_only',
-            topic=topic,
+            topic=str(normalized_request.get('topic_legacy') or ''),
             mcp_tool_name=MCP_SEARCH_TOOL_NAME,
             call_attempts=call_attempts,
             call_ok=successful_result is not None,
-            extracted_item_count=len(extracted_items),
+            extracted_item_count=len(page_items),
+            offset_start=offset_start,
+            offset_next=offset_next,
+            has_more=has_more,
+            cursor_mode=use_cursor_mode,
         )
         return {
             'mcp_tool_name': MCP_SEARCH_TOOL_NAME,
             'call_ok': successful_result is not None,
             'call_attempts': call_attempts,
-            'items': extracted_items,
+            'items': page_items,
             'prompt_context': prompt_context,
+            'paging': {
+                'offset_start': offset_start,
+                'offset_next': offset_next,
+                'has_more': has_more,
+                'cursor_used': str(cursor or ''),
+                'cursor_next': str(cursor_next or ''),
+            },
         }
+
+    def _build_mcp_payload_candidates(self, *, normalized_request: dict, scan_limit: int, cursor: str) -> list[dict]:
+        # 目的：組裝多組 MCP payload 候選，兼容不同工具參數支援差異。
+        # 為什麼：MCP 搜尋工具版本可能不一致，需保留漸進退化策略提升成功率。
+        query_text = str(normalized_request.get('query_text') or '').strip()
+        include_domains = list(normalized_request.get('include_domains') or [])
+        sort = str(normalized_request.get('sort') or 'relevance')
+        time_range = str(normalized_request.get('time_range') or '30d')
+        payload_candidates = [
+            {
+                'query': query_text,
+                'limit': scan_limit,
+                'includeDomains': include_domains,
+                'sort': sort,
+                'timeRange': time_range,
+                'sources': [{'type': 'web'}],
+            },
+            {
+                'query': query_text,
+                'limit': scan_limit,
+                'includeDomains': include_domains,
+                'sort': sort,
+                'timeRange': time_range,
+            },
+            {
+                'query': query_text,
+                'limit': scan_limit,
+            },
+        ]
+        normalized_cursor = str(cursor or '').strip()
+        if normalized_cursor:
+            for payload_candidate in payload_candidates:
+                payload_candidate['cursor'] = normalized_cursor
+        return payload_candidates
+
+    def _extract_next_cursor_from_mcp_result(self, *, mcp_result: object) -> str:
+        # 目的：從 MCP 回傳中提取下一頁游標。
+        # 為什麼：若工具支援 cursor，應優先使用 cursor 避免高 offset 掃描成本。
+        candidate_nodes = self._collect_dict_nodes(value=mcp_result)
+        for node in candidate_nodes:
+            for key in ('next_cursor', 'nextCursor', 'cursor_next', 'next'):
+                raw_value = node.get(key)
+                if isinstance(raw_value, str) and raw_value.strip():
+                    return raw_value.strip()
+        return ''
 
     def _extract_candidates_from_mcp_result(self, *, mcp_result: object, limit: int) -> list[dict]:
         # 目的：從 MCP 搜尋結果中萃取可匯入的候選文章欄位。
@@ -1176,8 +1783,10 @@ class HealthEducationService:
             raise validation_error('audience_rule 僅支援 all/diabetic_only/non_diabetic_only')
         return normalized_audience_rule
 
-    def _resolve_patients_by_audience(self, *, db: Session, audience_rule: str) -> list[RenalPatient]:
-        query = db.query(RenalPatient).filter(RenalPatient.enabled == True)  # noqa: E712
+    def _resolve_patients_by_audience(self, *, db: Session, audience_rule: str, include_disabled: bool = False) -> list[RenalPatient]:
+        query = db.query(RenalPatient)
+        if not include_disabled:
+            query = query.filter(RenalPatient.enabled == True)  # noqa: E712
         if audience_rule == 'diabetic_only':
             query = query.filter(RenalPatient.is_diabetic == True)  # noqa: E712
         elif audience_rule == 'non_diabetic_only':

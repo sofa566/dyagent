@@ -8,6 +8,8 @@
   <style>
     .panel { border: 1px solid var(--border-color); border-radius: 12px; background: #fff; padding: 14px; margin-bottom: 12px; }
     .panel h3 { margin-bottom: 10px; color: #1d4d83; }
+    .panel-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .panel-title-row h3 { margin-bottom: 0; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
     .row input, .row select, .row textarea { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
     .row textarea { width: 100%; min-height: 80px; }
@@ -28,12 +30,76 @@
     .modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: none; align-items: center; justify-content: center; z-index: 1200; }
     .modal-overlay.show { display: flex; }
     .modal-card { width: min(560px, calc(100vw - 24px)); border-radius: 12px; background: #fff; border: 1px solid var(--border-color); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22); padding: 16px; }
+    .modal-card.wide {
+      width: min(1080px, calc(100vw - 24px));
+      min-width: 760px;
+      min-height: 360px;
+      max-width: calc(100vw - 24px);
+      max-height: calc(100vh - 24px);
+      resize: both;
+      overflow: auto;
+    }
     .modal-title { margin: 0 0 8px 0; color: #9b1c1c; font-size: 18px; }
     .modal-title.info { color: #1d4d83; }
     .modal-message { margin: 0; color: var(--text-color); line-height: 1.6; white-space: pre-wrap; }
     .modal-message code { background: #f3f5f8; border-radius: 4px; padding: 1px 4px; }
     .modal-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
     .agent-output-box { border: 1px solid var(--border-color); border-radius: 8px; background: #f8fafb; padding: 10px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; min-height: 74px; max-height: 240px; overflow: auto; }
+    .graph-ingest-table-wrap {
+      overflow: auto;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      margin-top: 8px;
+      max-height: 58vh;
+    }
+    .graph-ingest-selected-panel { border: 1px solid var(--border-color); border-radius: 10px; padding: 10px; background: #f8fafb; margin-top: 8px; }
+    .graph-ingest-selected-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+    .graph-ingest-selected-item { font-size: 13px; }
+    .graph-ingest-selected-item .label { color: var(--text-secondary); display: block; margin-bottom: 2px; }
+    .graph-ingest-selected-item .value { color: var(--text-color); word-break: break-word; }
+    .graph-ingest-selected-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 8px 0; flex-wrap: wrap; }
+    .graph-ingest-selected-actions .left { color: #1d4d83; font-size: 13px; }
+    .graph-ingest-selected-actions .right { display: flex; gap: 6px; flex-wrap: wrap; }
+    .graph-ingest-selected-actions .btn { padding: 4px 8px; font-size: 12px; min-height: 28px; }
+    .graph-ingest-cypher-header { display: flex; align-items: center; justify-content: flex-start; gap: 1em; margin-bottom: 4px; flex-wrap: wrap; }
+    .graph-ingest-cypher-header .label { color: var(--text-secondary); }
+    .graph-ingest-cypher-header .result { color: var(--text-secondary); }
+    .graph-ingest-cypher-header .actions { display: inline-flex; gap: 6px; margin-left: auto; }
+    .graph-ingest-cypher-header .actions .btn { padding: 2px 8px; font-size: 12px; min-height: 24px; }
+    .graph-ingest-cypher-editor {
+      width: 100%;
+      min-height: 140px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      background: #f8fafb;
+      padding: 8px;
+      resize: vertical;
+      white-space: pre;
+      overflow: auto;
+    }
+    .graph-ingest-json-viewer {
+      width: 100%;
+      min-height: 170px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      background: #f8fafb;
+      padding: 8px;
+      white-space: pre;
+      overflow: auto;
+    }
+    .graph-result-toggle { cursor: pointer; color: #1d4d83; user-select: none; }
+    .is-hidden { display: none; }
+    .graph-ingest-result-cell { min-width: 300px; white-space: normal; }
+    .graph-ingest-readonly-details pre { margin-top: 8px; max-height: 220px; overflow: auto; background: #f8fafb; border: 1px solid var(--border-color); border-radius: 8px; padding: 8px; font-size: 12px; line-height: 1.5; }
+    .graph-ingest-row-selectable { cursor: pointer; }
+    .graph-ingest-row-selected { background: #eef5fb; }
+    .graph-ingest-row-disabled { opacity: 0.65; }
     .hint-box { margin: 6px 0 10px 0; border-left: 4px solid #1d4d83; background: #eef5fb; padding: 10px; font-size: 13px; color: #26415e; line-height: 1.5; }
     .tab-switcher { display: inline-flex; border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; margin-bottom: 10px; }
     .tab-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -47,6 +113,52 @@
     .panel .btn:active { transform: translateY(1px) scale(0.99); box-shadow: 0 0 0 rgba(0, 0, 0, 0.15); }
     .panel .btn:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
     .panel .btn.is-loading { opacity: 0.75; pointer-events: none; }
+    .query-combo-container { position: relative; min-width: 320px; max-width: 520px; flex: 1; }
+    .query-combo-input {
+      width: 100%;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .query-dropdown-panel {
+      display: none;
+      position: absolute;
+      left: 0;
+      top: calc(100% + 4px);
+      width: 100%;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+      z-index: 1400;
+      max-height: 260px;
+      overflow: auto;
+    }
+    .query-dropdown-panel.show { display: block; }
+    .query-grid-row {
+      display: grid;
+      grid-template-columns: 3fr 1.5fr 2fr 2fr;
+      gap: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      align-items: center;
+      border-bottom: 1px solid #edf1f3;
+    }
+    .query-grid-header {
+      position: sticky;
+      top: 0;
+      background: #f5f8f7;
+      font-weight: 700;
+      color: #294a66;
+      z-index: 1;
+    }
+    .query-grid-option { cursor: pointer; }
+    .query-grid-option:hover { background: #eef5fb; }
+    .query-grid-empty { color: var(--text-secondary); }
+    .query-combo-actions { display: inline-flex; gap: 6px; align-items: center; }
   </style>
 </head>
 <body>
@@ -82,23 +194,55 @@
         <h3>MCP搜尋匯入</h3>
         <div id="source-policy-note" style="margin-bottom:8px;color:var(--text-secondary);">來源規則載入中...</div>
         <div class="row">
-          <label for="candidate-search-topic">搜尋主題</label>
-          <input id="candidate-search-topic" type="text" value="透析飲食與生活照護" placeholder="搜尋主題" style="min-width: 280px;">
+          <label for="candidate-search-topic">搜尋關鍵字</label>
+          <input id="candidate-search-topic" type="text" value="透析,飲食" placeholder="可輸入多關鍵字，逗號分隔（例：透析,飲食）" style="min-width: 360px;">
+          <div class="query-combo-actions">
+            <div class="query-combo-container">
+              <input id="query-state-combo-input" class="query-combo-input" type="text" placeholder="選擇舊搜尋資料" readonly>
+              <div id="query-state-dropdown-panel" class="query-dropdown-panel">
+                <div class="query-grid-row query-grid-header">
+                  <div>關鍵字</div>
+                  <div>進度</div>
+                  <div>最近時間</div>
+                  <div>開始時間</div>
+                </div>
+                <div id="query-state-dropdown-options"></div>
+              </div>
+            </div>
+            <button id="btn-delete-query-state" class="btn btn-secondary">刪除</button>
+          </div>
+        </div>
+        <div class="row">
+          <label for="candidate-search-operator">條件</label>
+          <select id="candidate-search-operator">
+            <option value="AND" selected>全部符合（AND）</option>
+            <option value="OR">任一符合（OR）</option>
+          </select>
+          <label for="candidate-search-sort">排序</label>
+          <select id="candidate-search-sort">
+            <option value="relevance" selected>相關性</option>
+            <option value="date">日期</option>
+          </select>
+          <label for="candidate-search-time-range">時間範圍</label>
+          <select id="candidate-search-time-range">
+            <option value="30d" selected>近 30 天</option>
+            <option value="7d">近 7 天</option>
+            <option value="24h">近 24 小時</option>
+            <option value="all">不限</option>
+          </select>
           <label for="candidate-search-limit">筆數上限</label>
-          <input id="candidate-search-limit" type="number" value="5" min="1" max="10" placeholder="筆數" style="width: 100px;">
+          <input id="candidate-search-limit" type="number" value="10" min="1" max="10" placeholder="筆數" style="width: 72px;">
         </div>
         <div class="row">
           <textarea id="candidate-json-text" placeholder='貼上候選內容 JSON 陣列，例如 [{"title":"...","source_name":"...","source_url":"https://...","summary":"...","tags":["飲食"]}]'></textarea>
         </div>
         <div class="row">
-          <button id="btn-import-from-mcp" class="btn btn-secondary">一鍵搜尋並匯入</button>
+          <button id="btn-import-from-mcp" class="btn btn-secondary">搜尋下一批並匯入</button>
+          <button id="btn-import-from-mcp-reset" class="btn btn-secondary">重新開始搜尋並匯入</button>
           <button id="btn-import-candidates" class="btn btn-primary">批次匯入候選</button>
         </div>
         <div class="row">
-          <div style="width:100%;">
-            <div style="margin-bottom:6px;color:var(--text-secondary);">最近一次 MCP 匯入訊息（除錯用）</div>
-            <div id="agent-output-preview" class="agent-output-box">尚未執行</div>
-          </div>
+          <div id="mcp-query-state-note" style="width:100%;color:var(--text-secondary);font-size:13px;">目前搜尋進度：尚未執行</div>
         </div>
       </div>
 
@@ -122,7 +266,10 @@
     </section>
 
     <section class="panel">
-      <h3>文章內容列表</h3>
+      <div class="panel-title-row">
+        <h3>文章內容列表</h3>
+        <button id="btn-open-graph-ingest" class="btn btn-secondary">圖形庫編輯</button>
+      </div>
       <div class="row">
         <label for="filter-status">狀態</label>
         <select id="filter-status">
@@ -202,6 +349,96 @@
     </div>
   </div>
 
+  <div id="graph-ingest-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="graph-ingest-modal-title">
+    <div class="modal-card wide">
+      <h3 id="graph-ingest-modal-title" class="modal-title info">圖形庫入庫除錯</h3>
+      <p id="graph-ingest-modal-message" class="modal-message">載入中...</p>
+      <div class="hint-box" style="margin-top:8px; margin-bottom: 8px;">
+        結果說明：<br>
+        1) <strong>nodes</strong>：抽取後有效節點數量。<br>
+        2) <strong>relations</strong>：抽取後有效關係數量。<br>
+        3) <strong>cypher</strong>：產生並執行的 Cypher 語句數（成功時代表已嘗試寫入 Neo4j）。
+      </div>
+      <div class="row" style="margin-top:8px; margin-bottom: 0;">
+        <label for="graph-ingest-status-filter">狀態篩選</label>
+        <select id="graph-ingest-status-filter">
+          <option value="">全部</option>
+          <option value="queued">queued</option>
+          <option value="success">success</option>
+          <option value="review_required">review_required</option>
+          <option value="failed">failed</option>
+        </select>
+      </div>
+      <div class="graph-ingest-selected-panel">
+        <div class="graph-ingest-selected-grid">
+          <div class="graph-ingest-selected-item"><span class="label">文章</span><span id="graph-selected-title" class="value">尚未選擇</span></div>
+          <div class="graph-ingest-selected-item"><span class="label">狀態</span><span id="graph-selected-status" class="value">-</span></div>
+          <div class="graph-ingest-selected-item"><span class="label">錯誤碼</span><span id="graph-selected-error-code" class="value">-</span></div>
+          <div class="graph-ingest-selected-item"><span class="label">產生結果</span><span id="graph-selected-summary" class="value">-</span></div>
+        </div>
+        <div class="graph-ingest-selected-actions">
+          <div class="left">執行計畫與完整結果</div>
+        </div>
+        <div style="margin-top:8px;">
+          <div class="graph-ingest-cypher-header">
+            <div id="graph-query-toggle" class="label graph-result-toggle">查詢 Cypher 指令 ▶</div>
+            <div id="graph-query-result" class="result">查詢結果：尚未執行</div>
+            <div class="actions">
+              <button id="graph-query-copy" class="btn btn-secondary">複製</button>
+              <button id="graph-query-execute" class="btn btn-secondary">執行</button>
+            </div>
+          </div>
+          <textarea id="graph-selected-query-cypher" class="graph-ingest-cypher-editor is-hidden" readonly placeholder="請先在下方列表選取任務"></textarea>
+        </div>
+        <div style="margin-top:8px;">
+          <div class="graph-ingest-cypher-header">
+            <div id="graph-upsert-toggle" class="label graph-result-toggle">新增（再做）Cypher 指令 ▶</div>
+            <div id="graph-upsert-result" class="result">再做結果：尚未執行</div>
+            <div class="actions">
+              <button id="graph-upsert-copy" class="btn btn-secondary">複製</button>
+              <button id="graph-upsert-execute" class="btn btn-secondary">執行</button>
+            </div>
+          </div>
+          <textarea id="graph-selected-upsert-cypher" class="graph-ingest-cypher-editor is-hidden" readonly placeholder="請先在下方列表選取任務"></textarea>
+        </div>
+        <div style="margin-top:8px;">
+          <div class="graph-ingest-cypher-header">
+            <div id="graph-rollback-toggle" class="label graph-result-toggle">還原 Cypher 指令 ▶</div>
+            <div id="graph-rollback-result" class="result">還原結果：尚未執行</div>
+            <div class="actions">
+              <button id="graph-rollback-copy" class="btn btn-secondary">複製</button>
+              <button id="graph-rollback-execute" class="btn btn-secondary">執行</button>
+            </div>
+          </div>
+          <textarea id="graph-selected-rollback-cypher" class="graph-ingest-cypher-editor is-hidden" readonly placeholder="請先在下方列表選取任務"></textarea>
+        </div>
+        <div style="margin-top:8px;">
+          <div id="graph-selected-result-toggle" class="label graph-result-toggle" style="margin-bottom:4px;color:var(--text-secondary);">完整結果（JSON，唯讀）▶</div>
+          <div id="graph-selected-result-json" class="graph-ingest-json-viewer is-hidden">尚未選擇</div>
+        </div>
+      </div>
+      <div class="graph-ingest-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>選取</th>
+              <th>文章</th>
+              <th>狀態</th>
+              <th>錯誤碼</th>
+              <th>建立時間</th>
+              <th class="graph-ingest-result-cell">產生結果</th>
+            </tr>
+          </thead>
+          <tbody id="graph-ingest-table-body"><tr><td colspan="6">尚未載入</td></tr></tbody>
+        </table>
+      </div>
+      <div class="modal-actions" style="gap:8px;">
+        <button id="graph-ingest-modal-refresh" class="btn btn-secondary">重新整理</button>
+        <button id="graph-ingest-modal-close" class="btn btn-primary">關閉</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { api, auth, showSuccess, getCapabilities, hasAnyPermission } from '/main.js';
 
@@ -210,7 +447,24 @@
     }
 
     const DEFAULT_CONTENT_PAGE_SIZE = 10;
-    const state = { contents: [], sourcePolicy: null, contentPage: 1, contentPageSize: DEFAULT_CONTENT_PAGE_SIZE, contentTotal: 0, contentTotalPages: 1 };
+    const state = {
+      contents: [],
+      sourcePolicy: null,
+      contentPage: 1,
+      contentPageSize: DEFAULT_CONTENT_PAGE_SIZE,
+      contentTotal: 0,
+      contentTotalPages: 1,
+      graphIngestRowsById: {},
+      graphIngestCypherPlanByJobId: {},
+      graphIngestSelectedJobId: '',
+      graphResultExpanded: false,
+      graphQueryExpanded: false,
+      graphUpsertExpanded: false,
+      graphRollbackExpanded: false,
+      mcpQueryStateId: '',
+      mcpQueryState: null,
+      mcpQueryStateRows: [],
+    };
     const canAccessWith = [
       'health_education.content.read',
       'health_education.content.create',
@@ -250,9 +504,123 @@
       modal.classList.add('show');
     }
 
-    function updateAgentOutputPreview(text) {
-      const previewElement = document.getElementById('agent-output-preview');
-      previewElement.textContent = String(text || '（空白）');
+    function updateMcpQueryStateNote(queryState) {
+      const noteElement = document.getElementById('mcp-query-state-note');
+      if (!queryState || typeof queryState !== 'object') {
+        noteElement.textContent = '目前搜尋進度：尚未執行';
+        return;
+      }
+      const offsetStart = Number(queryState.offset_start || 0);
+      const offsetNext = Number(queryState.offset_next || 0);
+      const hasMore = Boolean(queryState.has_more);
+      const resumeMode = String(queryState.resume_mode || 'continue');
+      const stateId = String(queryState.id || '').trim();
+      noteElement.textContent = `目前搜尋進度：mode=${resumeMode}，offset ${offsetStart} → ${offsetNext}，has_more=${hasMore ? 'true' : 'false'}，query_state_id=${stateId || '（無）'}`;
+    }
+
+    function closeQueryStateDropdown() {
+      document.getElementById('query-state-dropdown-panel').classList.remove('show');
+    }
+
+    function formatCompactDateTime(rawValue) {
+      const rawText = String(rawValue || '').trim();
+      if (!rawText) return '-';
+      const parsedDate = new Date(rawText);
+      if (Number.isNaN(parsedDate.getTime())) return rawText;
+      const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
+      const day = String(parsedDate.getDate()).padStart(2, '0');
+      const hour = String(parsedDate.getHours()).padStart(2, '0');
+      const minute = String(parsedDate.getMinutes()).padStart(2, '0');
+      return `${month}/${day} ${hour}:${minute}`;
+    }
+
+    function buildQueryStateDisplayText(row) {
+      const keywords = Array.isArray(row.keywords) ? row.keywords : [];
+      const offsetNext = Math.max(0, Number(row.offset_next || 0));
+      return `${keywords.join(', ')} | next=${offsetNext}`;
+    }
+
+    function applyQueryStateSelection(row) {
+      if (!row || typeof row !== 'object') return;
+      const keywords = Array.isArray(row.keywords) ? row.keywords : [];
+      document.getElementById('candidate-search-topic').value = keywords.join(',');
+      document.getElementById('candidate-search-operator').value = String(row.operator || 'AND');
+      document.getElementById('candidate-search-sort').value = String(row.sort || 'relevance');
+      document.getElementById('candidate-search-time-range').value = String(row.time_range || '30d');
+      const pageSize = Number(row.page_size || 10);
+      if (Number.isFinite(pageSize) && pageSize > 0) {
+        document.getElementById('candidate-search-limit').value = String(Math.min(10, Math.trunc(pageSize)));
+      }
+      state.mcpQueryStateId = String(row.id || '').trim();
+      state.mcpQueryState = {
+        id: String(row.id || '').trim(),
+        offset_start: Math.max(0, Number(row.offset_next || 0)),
+        offset_next: Math.max(0, Number(row.offset_next || 0)),
+        has_more: Boolean(row.has_more),
+        resume_mode: 'continue',
+      };
+      document.getElementById('query-state-combo-input').value = buildQueryStateDisplayText(row);
+      updateMcpQueryStateNote(state.mcpQueryState);
+      closeQueryStateDropdown();
+    }
+
+    function renderQueryStateDropdown() {
+      const optionsElement = document.getElementById('query-state-dropdown-options');
+      const rows = Array.isArray(state.mcpQueryStateRows) ? state.mcpQueryStateRows : [];
+      if (!rows.length) {
+        optionsElement.innerHTML = '<div class="query-grid-row query-grid-empty"><div>目前沒有歷史查詢</div><div>-</div><div>-</div><div>-</div></div>';
+        return;
+      }
+      optionsElement.innerHTML = rows.map((row) => {
+        const keywords = (Array.isArray(row.keywords) ? row.keywords : []).join(', ');
+        const offsetNext = Math.max(0, Number(row.offset_next || 0));
+        const hasMore = Boolean(row.has_more);
+        const progressText = `next=${offsetNext}${hasMore ? ' / more' : ' / end'}`;
+        const latestAt = formatCompactDateTime(row.last_executed_at || row.updated_at);
+        const startedAt = formatCompactDateTime(row.created_at);
+        return `
+          <div class="query-grid-row query-grid-option" data-query-state-id="${escapeHtml(String(row.id || ''))}">
+            <div title="${escapeHtml(keywords)}">${escapeHtml(keywords || '-')}</div>
+            <div>${escapeHtml(progressText)}</div>
+            <div>${escapeHtml(latestAt)}</div>
+            <div>${escapeHtml(startedAt)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadQueryStateRows() {
+      try {
+        const payload = await api.get('/health-education/search-query-states?limit=40');
+        state.mcpQueryStateRows = Array.isArray(payload.items) ? payload.items : [];
+      } catch (_error) {
+        state.mcpQueryStateRows = [];
+      }
+      renderQueryStateDropdown();
+    }
+
+    async function deleteSelectedQueryState() {
+      const queryStateId = String(state.mcpQueryStateId || '').trim();
+      if (!queryStateId) {
+        throw new Error('請先從下拉選擇要刪除的搜尋資料');
+      }
+      await api.delete(`/health-education/search-query-states/${encodeURIComponent(queryStateId)}`);
+      state.mcpQueryStateId = '';
+      state.mcpQueryState = null;
+      document.getElementById('query-state-combo-input').value = '';
+      updateMcpQueryStateNote(null);
+      await loadQueryStateRows();
+    }
+
+    function parseSearchKeywords(rawTopicText) {
+      const rawText = String(rawTopicText || '').trim();
+      if (!rawText) return [];
+      const hasDelimiter = /[,，\n;；]/.test(rawText);
+      if (!hasDelimiter) return [rawText];
+      return rawText
+        .split(/[,，\n;；]/g)
+        .map((item) => String(item || '').trim())
+        .filter(Boolean);
     }
 
     function closeErrorModal() {
@@ -261,6 +629,10 @@
 
     function closeResultModal() {
       document.getElementById('result-modal').classList.remove('show');
+    }
+
+    function closeGraphIngestModal() {
+      document.getElementById('graph-ingest-modal').classList.remove('show');
     }
 
     function formatSkippedReason(reason) {
@@ -303,6 +675,13 @@
             lines.push(`MCP 失敗原因：${String(firstFailedAttempt.error).slice(0, 220)}`);
           }
         }
+      }
+      const queryState = response && typeof response.query_state === 'object' ? response.query_state : null;
+      if (queryState) {
+        const offsetStart = Number(queryState.offset_start || 0);
+        const offsetNext = Number(queryState.offset_next || 0);
+        const hasMore = Boolean(queryState.has_more);
+        lines.push(`搜尋進度：offset ${offsetStart} → ${offsetNext}，has_more=${hasMore ? 'true' : 'false'}`);
       }
       const mcpErrorMessage = String(response.mcp_error || response.agent_error || '').trim();
       if (mcpErrorMessage) {
@@ -414,6 +793,419 @@
       `).join('');
     }
 
+    function buildGraphIngestSummary(row) {
+      const status = String(row.status || '').trim();
+      const validatedPayload = (row && typeof row.validated_payload === 'object' && row.validated_payload) ? row.validated_payload : {};
+      const nodeCount = Array.isArray(validatedPayload.nodes) ? validatedPayload.nodes.length : 0;
+      const relationCount = Array.isArray(validatedPayload.relations) ? validatedPayload.relations.length : 0;
+      const cypherStatements = Array.isArray(row.cypher_statements) ? row.cypher_statements : [];
+      if (status === 'success') {
+        return `成功：nodes=${nodeCount}、relations=${relationCount}、cypher=${cypherStatements.length}（已執行）`;
+      }
+      const errorCode = String(row.error_code || '').trim();
+      const errorMessage = String(row.error_message || '').trim();
+      if (errorCode || errorMessage) {
+        return `失敗：${errorCode || 'unknown'} ${errorMessage}`.trim();
+      }
+      return '無詳細摘要';
+    }
+
+    function resolveGraphIngestErrorDescription(errorCode) {
+      const normalizedErrorCode = String(errorCode || '').trim();
+      const errorDescriptionMap = {
+        llm_route_unavailable: '模型路由或健康檢查不可用',
+        extract_json_invalid: '模型回傳內容不是合法 JSON',
+        nodes_empty: '抽取結果沒有節點資料',
+        node_label_not_allowed: '節點標籤不在允許清單',
+        relation_type_not_allowed: '關係類型不在允許清單',
+        validated_nodes_empty: '驗證/去重後無可用節點',
+        source_content_not_found: '背景任務找不到來源文章',
+        graph_ingest_unexpected_failure: '未預期錯誤，請查看詳細訊息',
+        review_required: '需要人工覆核',
+      };
+      if (!normalizedErrorCode) {
+        return '無錯誤';
+      }
+      return errorDescriptionMap[normalizedErrorCode] || '未知錯誤碼，請查看詳細訊息';
+    }
+
+    function buildGraphIngestDetails(row) {
+      const detailPayload = {
+        id: String(row.id || ''),
+        source_id: String(row.source_id || ''),
+        status: String(row.status || ''),
+        error_code: String(row.error_code || ''),
+        error_message: String(row.error_message || ''),
+        source_snapshot: row.source_snapshot || {},
+        extracted_payload: row.extracted_payload || {},
+        validated_payload: row.validated_payload || {},
+        cypher_statements: Array.isArray(row.cypher_statements) ? row.cypher_statements : [],
+      };
+      return JSON.stringify(detailPayload, null, 2);
+    }
+
+    function setGraphSelectedButtonsDisabled(disabled) {
+      document.getElementById('graph-query-copy').disabled = disabled;
+      document.getElementById('graph-query-execute').disabled = disabled;
+      document.getElementById('graph-upsert-copy').disabled = disabled;
+      document.getElementById('graph-upsert-execute').disabled = disabled;
+      document.getElementById('graph-rollback-copy').disabled = disabled;
+      document.getElementById('graph-rollback-execute').disabled = disabled;
+    }
+
+    function setGraphCypherExpanded(actionType, expanded) {
+      const normalizedActionType = String(actionType || '').trim();
+      const toggleIdMap = {
+        query: 'graph-query-toggle',
+        upsert: 'graph-upsert-toggle',
+        rollback: 'graph-rollback-toggle',
+      };
+      const textareaIdMap = {
+        query: 'graph-selected-query-cypher',
+        upsert: 'graph-selected-upsert-cypher',
+        rollback: 'graph-selected-rollback-cypher',
+      };
+      const togglePrefixMap = {
+        query: '查詢 Cypher 指令',
+        upsert: '新增（再做）Cypher 指令',
+        rollback: '還原 Cypher 指令',
+      };
+      const toggleElement = document.getElementById(toggleIdMap[normalizedActionType] || '');
+      const textareaElement = document.getElementById(textareaIdMap[normalizedActionType] || '');
+      if (!(toggleElement instanceof HTMLElement) || !(textareaElement instanceof HTMLElement)) {
+        return;
+      }
+      const isExpanded = Boolean(expanded);
+      if (normalizedActionType === 'query') {
+        state.graphQueryExpanded = isExpanded;
+      }
+      if (normalizedActionType === 'upsert') {
+        state.graphUpsertExpanded = isExpanded;
+      }
+      if (normalizedActionType === 'rollback') {
+        state.graphRollbackExpanded = isExpanded;
+      }
+      const togglePrefix = String(togglePrefixMap[normalizedActionType] || 'Cypher 指令');
+      toggleElement.textContent = `${togglePrefix} ${isExpanded ? '▼' : '▶'}`;
+      textareaElement.classList.toggle('is-hidden', !isExpanded);
+    }
+
+    function toggleGraphCypherExpanded(actionType) {
+      const normalizedActionType = String(actionType || '').trim();
+      if (normalizedActionType === 'query') {
+        setGraphCypherExpanded('query', !state.graphQueryExpanded);
+        return;
+      }
+      if (normalizedActionType === 'upsert') {
+        setGraphCypherExpanded('upsert', !state.graphUpsertExpanded);
+        return;
+      }
+      if (normalizedActionType === 'rollback') {
+        setGraphCypherExpanded('rollback', !state.graphRollbackExpanded);
+      }
+    }
+
+    function setGraphResultExpanded(expanded) {
+      state.graphResultExpanded = Boolean(expanded);
+      const toggleElement = document.getElementById('graph-selected-result-toggle');
+      const resultElement = document.getElementById('graph-selected-result-json');
+      if (state.graphResultExpanded) {
+        toggleElement.textContent = '完整結果（JSON，唯讀）▼';
+        resultElement.classList.remove('is-hidden');
+      } else {
+        toggleElement.textContent = '完整結果（JSON，唯讀）▶';
+        resultElement.classList.add('is-hidden');
+      }
+    }
+
+    function toggleGraphResultExpanded() {
+      setGraphResultExpanded(!state.graphResultExpanded);
+    }
+
+    function setGraphActionResultText(actionType, text) {
+      const normalizedActionType = String(actionType || '').trim();
+      const normalizedText = String(text || '').trim() || '尚未執行';
+      if (normalizedActionType === 'query') {
+        document.getElementById('graph-query-result').textContent = `查詢結果：${normalizedText}`;
+        return;
+      }
+      if (normalizedActionType === 'upsert') {
+        document.getElementById('graph-upsert-result').textContent = `再做結果：${normalizedText}`;
+        return;
+      }
+      if (normalizedActionType === 'rollback') {
+        document.getElementById('graph-rollback-result').textContent = `還原結果：${normalizedText}`;
+      }
+    }
+
+    function clearGraphIngestSelection() {
+      state.graphIngestSelectedJobId = '';
+      document.getElementById('graph-selected-title').textContent = '尚未選擇';
+      document.getElementById('graph-selected-status').textContent = '-';
+      document.getElementById('graph-selected-error-code').textContent = '-';
+      document.getElementById('graph-selected-summary').textContent = '-';
+      document.getElementById('graph-selected-query-cypher').value = '';
+      document.getElementById('graph-selected-upsert-cypher').value = '';
+      document.getElementById('graph-selected-rollback-cypher').value = '';
+      document.getElementById('graph-selected-result-json').textContent = '尚未選擇';
+      setGraphActionResultText('query', '尚未執行');
+      setGraphActionResultText('upsert', '尚未執行');
+      setGraphActionResultText('rollback', '尚未執行');
+      setGraphSelectedButtonsDisabled(true);
+      setGraphCypherExpanded('query', false);
+      setGraphCypherExpanded('upsert', false);
+      setGraphCypherExpanded('rollback', false);
+      setGraphResultExpanded(false);
+      document.querySelectorAll('#graph-ingest-table-body tr[data-job-id]').forEach((rowElement) => {
+        rowElement.classList.remove('graph-ingest-row-selected');
+      });
+      document.querySelectorAll('input[name="graph-ingest-selected-job"]').forEach((inputElement) => {
+        if (inputElement instanceof HTMLInputElement) {
+          inputElement.checked = false;
+        }
+      });
+    }
+
+    function formatCypherRowsText(rows) {
+      const normalizedRows = Array.isArray(rows) ? rows : [];
+      if (!normalizedRows.length) {
+        return '（無）';
+      }
+      return normalizedRows.map((row, index) => {
+        const queryText = String(row.query || '').trim();
+        const params = row && typeof row.params === 'object' && row.params ? row.params : {};
+        const executableQueryText = buildExecutableCypherText(queryText, params);
+        return `${index + 1}. ${executableQueryText}`;
+      }).join('\n\n');
+    }
+
+    function formatCypherLiteral(value) {
+      if (value == null) return 'null';
+      if (typeof value === 'string') {
+        return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+      }
+      if (typeof value === 'number' || typeof value === 'boolean') {
+        return String(value);
+      }
+      if (Array.isArray(value)) {
+        return `[${value.map((item) => formatCypherLiteral(item)).join(', ')}]`;
+      }
+      if (typeof value === 'object') {
+        const entries = Object.entries(value).map(([key, itemValue]) => `${key}: ${formatCypherLiteral(itemValue)}`);
+        return `{${entries.join(', ')}}`;
+      }
+      return `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+    }
+
+    function buildExecutableCypherText(queryText, params) {
+      const normalizedQueryText = String(queryText || '').trim();
+      const normalizedParams = params && typeof params === 'object' ? params : {};
+      return normalizedQueryText.replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (matchText, keyName) => {
+        if (!Object.prototype.hasOwnProperty.call(normalizedParams, keyName)) {
+          return matchText;
+        }
+        return formatCypherLiteral(normalizedParams[keyName]);
+      });
+    }
+
+    async function loadSelectedCypherPlan(jobId) {
+      const normalizedJobId = String(jobId || '').trim();
+      if (!normalizedJobId) {
+        return;
+      }
+      document.getElementById('graph-selected-upsert-cypher').value = 'Cypher 計畫載入中...';
+      document.getElementById('graph-selected-rollback-cypher').value = 'Cypher 計畫載入中...';
+      document.getElementById('graph-selected-query-cypher').value = 'Cypher 計畫載入中...';
+      const response = await api.get(`/health-education/graph-ingest-jobs/${encodeURIComponent(normalizedJobId)}/cypher-plan`);
+      const cypherPlan = response && typeof response.cypher_plan === 'object' ? response.cypher_plan : { query: [], upsert: [], rollback: [] };
+      state.graphIngestCypherPlanByJobId[normalizedJobId] = cypherPlan;
+      document.getElementById('graph-selected-query-cypher').value = formatCypherRowsText(cypherPlan.query);
+      document.getElementById('graph-selected-upsert-cypher').value = formatCypherRowsText(cypherPlan.upsert);
+      document.getElementById('graph-selected-rollback-cypher').value = formatCypherRowsText(cypherPlan.rollback);
+    }
+
+    function applyGraphIngestSelection(jobId) {
+      const normalizedJobId = String(jobId || '').trim();
+      const targetRow = state.graphIngestRowsById[normalizedJobId];
+      if (!targetRow) {
+        clearGraphIngestSelection();
+        return;
+      }
+      const status = String(targetRow.status || '').trim().toLowerCase();
+      state.graphIngestSelectedJobId = normalizedJobId;
+      const content = (targetRow && typeof targetRow.content === 'object' && targetRow.content) ? targetRow.content : {};
+      const title = String(content.title || targetRow.source_snapshot?.title || '-').trim() || '-';
+      const errorCode = String(targetRow.error_code || '').trim() || '-';
+      const summary = buildGraphIngestSummary(targetRow);
+      document.getElementById('graph-selected-title').textContent = title;
+      document.getElementById('graph-selected-status').textContent = status;
+      document.getElementById('graph-selected-error-code').textContent = errorCode;
+      document.getElementById('graph-selected-summary').textContent = summary;
+      document.getElementById('graph-selected-result-json').textContent = buildGraphIngestDetails(targetRow);
+      setGraphActionResultText('query', '尚未執行');
+      setGraphActionResultText('upsert', '尚未執行');
+      setGraphActionResultText('rollback', '尚未執行');
+      setGraphSelectedButtonsDisabled(false);
+      setGraphCypherExpanded('query', false);
+      setGraphCypherExpanded('upsert', false);
+      setGraphCypherExpanded('rollback', false);
+      setGraphResultExpanded(false);
+      document.querySelectorAll('#graph-ingest-table-body tr[data-job-id]').forEach((rowElement) => {
+        const rowJobId = String(rowElement.getAttribute('data-job-id') || '').trim();
+        rowElement.classList.toggle('graph-ingest-row-selected', rowJobId === normalizedJobId);
+      });
+      document.querySelectorAll('input[name="graph-ingest-selected-job"]').forEach((inputElement) => {
+        if (!(inputElement instanceof HTMLInputElement)) return;
+        inputElement.checked = String(inputElement.value || '').trim() === normalizedJobId;
+      });
+    }
+
+    function renderGraphIngestRows(rows) {
+      const body = document.getElementById('graph-ingest-table-body');
+      state.graphIngestRowsById = {};
+      state.graphIngestCypherPlanByJobId = {};
+      state.graphIngestSelectedJobId = '';
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="6">目前沒有符合條件的入庫任務</td></tr>';
+        clearGraphIngestSelection();
+        return;
+      }
+      body.innerHTML = rows.map((row) => {
+        const rowId = String(row.id || '').trim();
+        if (rowId) {
+          state.graphIngestRowsById[rowId] = row;
+        }
+        const content = (row && typeof row.content === 'object' && row.content) ? row.content : {};
+        const title = String(content.title || row.source_snapshot?.title || '-').trim() || '-';
+        const sourceUrl = String(content.source_url || row.source_snapshot?.source_url || '').trim();
+        const approvedAt = formatDateTime(content.approved_at);
+        const summary = buildGraphIngestSummary(row);
+        const errorCode = String(row.error_code || '').trim();
+        const errorDescription = resolveGraphIngestErrorDescription(errorCode);
+        const status = String(row.status || '').trim().toLowerCase();
+        const selectable = true;
+        return `
+          <tr data-job-id="${escapeHtml(rowId)}" class="${selectable ? 'graph-ingest-row-selectable' : 'graph-ingest-row-disabled'}">
+            <td>
+              <input type="radio" name="graph-ingest-selected-job" value="${escapeHtml(rowId)}" ${selectable ? '' : 'disabled'}>
+            </td>
+            <td>
+              ${sourceUrl ? `<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener">${escapeHtml(title)}</a>` : `${escapeHtml(title)}`}
+              <br>
+              <small>approved_at: ${escapeHtml(approvedAt)}</small>
+            </td>
+            <td>${escapeHtml(status || '-')}</td>
+            <td>
+              <span title="${escapeHtml(errorDescription)}">${escapeHtml(errorCode || '-')}</span>
+              <br>
+              <small>${escapeHtml(errorDescription)}</small>
+            </td>
+            <td>${escapeHtml(formatDateTime(row.created_at))}</td>
+            <td class="graph-ingest-result-cell">${escapeHtml(summary)}</td>
+          </tr>
+        `;
+      }).join('');
+      clearGraphIngestSelection();
+    }
+
+    async function loadGraphIngestJobs() {
+      const selectedStatus = String(document.getElementById('graph-ingest-status-filter').value || '').trim();
+      const query = new URLSearchParams({ approved_only: 'false', limit: '100' });
+      if (selectedStatus) {
+        query.set('status', selectedStatus);
+      }
+      const payload = await api.get(`/health-education/graph-ingest-jobs?${query.toString()}`);
+      const rows = Array.isArray(payload.items) ? payload.items : [];
+      const filterLabel = selectedStatus || '全部';
+      document.getElementById('graph-ingest-modal-message').textContent = `顯示所有文章，狀態篩選：${filterLabel}，最近 ${rows.length} 筆`;
+      renderGraphIngestRows(rows);
+    }
+
+    async function copyGraphCypherText(actionType) {
+      const normalizedActionType = String(actionType || '').trim();
+      const textareaIdMap = {
+        query: 'graph-selected-query-cypher',
+        upsert: 'graph-selected-upsert-cypher',
+        rollback: 'graph-selected-rollback-cypher',
+      };
+      const textareaId = textareaIdMap[normalizedActionType];
+      if (!textareaId) {
+        throw new Error('不支援的 Cypher 類型');
+      }
+      const text = String(document.getElementById(textareaId).value || '').trim();
+      if (!text || text === '（無）') {
+        throw new Error('目前沒有可複製的 Cypher 指令');
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textareaElement = document.createElement('textarea');
+        textareaElement.value = text;
+        textareaElement.style.position = 'fixed';
+        textareaElement.style.opacity = '0';
+        document.body.appendChild(textareaElement);
+        textareaElement.focus();
+        textareaElement.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(textareaElement);
+        if (!copied) {
+          throw new Error('瀏覽器不支援複製，請手動複製');
+        }
+      }
+      showSuccess('已複製 Cypher 指令');
+    }
+
+    async function executeGraphCypherAction(actionType) {
+      const normalizedActionType = String(actionType || '').trim().toLowerCase();
+      const selectedJobId = String(state.graphIngestSelectedJobId || '').trim();
+      if (!selectedJobId) {
+        throw new Error('請先選擇任務');
+      }
+      const response = await api.post(
+        `/health-education/graph-ingest-jobs/${encodeURIComponent(selectedJobId)}/execute-cypher`,
+        { action: normalizedActionType },
+      );
+      const cypherPlan = response && typeof response.cypher_plan === 'object' ? response.cypher_plan : { query: [], upsert: [], rollback: [] };
+      state.graphIngestCypherPlanByJobId[selectedJobId] = cypherPlan;
+      document.getElementById('graph-selected-query-cypher').value = formatCypherRowsText(cypherPlan.query);
+      document.getElementById('graph-selected-upsert-cypher').value = formatCypherRowsText(cypherPlan.upsert);
+      document.getElementById('graph-selected-rollback-cypher').value = formatCypherRowsText(cypherPlan.rollback);
+
+      const executionResult = response && typeof response.execution_result === 'object' ? response.execution_result : {};
+      const executedCount = Number(executionResult.executed || 0);
+      const elapsedMs = Number(executionResult.elapsed_ms || 0);
+      const responseOk = Boolean(response && response.ok);
+      const errorCode = String((response && response.error_code) || '').trim();
+      if (!responseOk) {
+        setGraphActionResultText(normalizedActionType, `失敗（${errorCode || 'unknown'}）`);
+        throw new Error(String((response && response.error_message) || '執行 Cypher 失敗'));
+      }
+      setGraphActionResultText(normalizedActionType, `成功（執行 ${executedCount} 條，${elapsedMs}ms）`);
+      showSuccess(`Cypher 已執行完成（${normalizedActionType}）`);
+      await loadGraphIngestJobs();
+      try {
+        applyGraphIngestSelection(selectedJobId);
+        await loadSelectedCypherPlan(selectedJobId);
+      } catch (_error) {
+        // ignore selection fallback
+      }
+    }
+
+    async function openGraphIngestModal() {
+      document.getElementById('graph-ingest-modal').classList.add('show');
+      document.getElementById('graph-ingest-status-filter').value = '';
+      document.getElementById('graph-ingest-modal-message').textContent = '載入中...';
+      document.getElementById('graph-ingest-table-body').innerHTML = '<tr><td colspan="6">載入中...</td></tr>';
+      clearGraphIngestSelection();
+      try {
+        await loadGraphIngestJobs();
+      } catch (error) {
+        document.getElementById('graph-ingest-modal-message').textContent = error.message || '載入失敗';
+        document.getElementById('graph-ingest-table-body').innerHTML = '<tr><td colspan="6">載入失敗</td></tr>';
+        clearGraphIngestSelection();
+      }
+    }
+
     async function loadContents(page = null) {
       const requestedPage = page == null ? state.contentPage : Number(page);
       const safePage = Number.isFinite(requestedPage) ? Math.max(1, Math.trunc(requestedPage)) : 1;
@@ -481,22 +1273,37 @@
       await loadContents(1);
     }
 
-    async function importFromMcp() {
+    async function importFromMcp(resumeMode = 'continue') {
       const topic = String(document.getElementById('candidate-search-topic').value || '').trim();
-      const limit = Number(document.getElementById('candidate-search-limit').value || 5);
+      const keywords = parseSearchKeywords(topic);
+      const operator = String(document.getElementById('candidate-search-operator').value || 'AND').trim().toUpperCase() || 'AND';
+      const sort = String(document.getElementById('candidate-search-sort').value || 'relevance').trim().toLowerCase() || 'relevance';
+      const timeRange = String(document.getElementById('candidate-search-time-range').value || '30d').trim().toLowerCase() || '30d';
+      const limit = Number(document.getElementById('candidate-search-limit').value || 10);
+      const normalizedResumeMode = String(resumeMode || 'continue').trim().toLowerCase() === 'reset' ? 'reset' : 'continue';
       const requestPayload = {
         source_name: 'mcp-firecrawl-search',
         topic,
+        keywords,
+        operator,
+        sort,
+        time_range: timeRange,
+        resume_mode: normalizedResumeMode,
+        query_state_id: normalizedResumeMode === 'continue' ? (state.mcpQueryStateId || '') : '',
         limit,
       };
       const response = await api.post('/health-education/contents/import-from-mcp', requestPayload);
-      const firstOutput = String(response.mcp_raw_output_preview || response.agent_raw_output_preview || '').trim();
-      const retryOutput = String(response.mcp_retry_output_preview || response.agent_retry_output_preview || '').trim();
-      if (retryOutput && retryOutput !== '（空白）') {
-        updateAgentOutputPreview(`[第一次輸出]\n${firstOutput || '（空白）'}\n\n[重試輸出]\n${retryOutput}`);
-      } else {
-        updateAgentOutputPreview(firstOutput || '（空白）');
+      const queryState = response && typeof response.query_state === 'object' ? response.query_state : null;
+      if (queryState) {
+        state.mcpQueryState = queryState;
+        state.mcpQueryStateId = String(queryState.id || '').trim();
+        const selectedRow = (state.mcpQueryStateRows || []).find((item) => String(item.id || '') === state.mcpQueryStateId);
+        if (selectedRow) {
+          document.getElementById('query-state-combo-input').value = buildQueryStateDisplayText(selectedRow);
+        }
       }
+      updateMcpQueryStateNote(state.mcpQueryState);
+      await loadQueryStateRows();
       if (response.mcp_error || response.agent_error) {
         showImportResultModal(response, 'MCP 搜尋已完成，但未匯入資料');
         return;
@@ -506,8 +1313,15 @@
     }
 
     async function approveContent(contentId) {
-      await api.put(`/health-education/contents/${encodeURIComponent(contentId)}/approve`, {});
-      showSuccess('已核准內容');
+      const response = await api.put(`/health-education/contents/${encodeURIComponent(contentId)}/approve`, {});
+      const graphIngest = (response && typeof response.graph_ingest === 'object' && response.graph_ingest) ? response.graph_ingest : {};
+      const job = (graphIngest && typeof graphIngest.job === 'object' && graphIngest.job) ? graphIngest.job : {};
+      const queuedJobId = String(job.id || '').trim();
+      if (queuedJobId) {
+        showSuccess(`已核准內容，圖譜入庫改為背景處理（Job：${queuedJobId.slice(0, 8)}...）`);
+      } else {
+        showSuccess('已核准內容');
+      }
       await loadContents();
     }
 
@@ -628,7 +1442,17 @@
     document.getElementById('btn-import-from-mcp').addEventListener('click', async (event) => {
       await withButtonLoading(event.currentTarget, async () => {
         try {
-          await importFromMcp();
+          await importFromMcp('continue');
+        } catch (error) {
+          showErrorModal(error.message || '一鍵匯入失敗');
+        }
+      });
+    });
+
+    document.getElementById('btn-import-from-mcp-reset').addEventListener('click', async (event) => {
+      await withButtonLoading(event.currentTarget, async () => {
+        try {
+          await importFromMcp('reset');
         } catch (error) {
           showErrorModal(error.message || '一鍵匯入失敗');
         }
@@ -714,6 +1538,85 @@
         window.open('/pages/health-source-rules.html', '_blank');
       }
     });
+    document.getElementById('btn-open-graph-ingest').addEventListener('click', async (event) => {
+      await withButtonLoading(event.currentTarget, async () => {
+        await openGraphIngestModal();
+      });
+    });
+    document.getElementById('graph-ingest-modal-close').addEventListener('click', closeGraphIngestModal);
+    document.getElementById('graph-ingest-modal-refresh').addEventListener('click', async (event) => {
+      await withButtonLoading(event.currentTarget, async () => {
+        await loadGraphIngestJobs();
+      });
+    });
+    document.getElementById('graph-ingest-status-filter').addEventListener('change', async () => {
+      try {
+        await loadGraphIngestJobs();
+      } catch (error) {
+        showErrorModal(error.message || '重新載入圖形庫結果失敗');
+      }
+    });
+    document.getElementById('graph-query-copy').addEventListener('click', async (event) => {
+      await withButtonLoading(event.currentTarget, async () => {
+        await copyGraphCypherText('query');
+      });
+    });
+    document.getElementById('graph-upsert-copy').addEventListener('click', async (event) => {
+      await withButtonLoading(event.currentTarget, async () => {
+        await copyGraphCypherText('upsert');
+      });
+    });
+    document.getElementById('graph-rollback-copy').addEventListener('click', async (event) => {
+      await withButtonLoading(event.currentTarget, async () => {
+        await copyGraphCypherText('rollback');
+      });
+    });
+    document.getElementById('graph-query-execute').addEventListener('click', async (event) => {
+      await withButtonLoading(event.currentTarget, async () => {
+        await executeGraphCypherAction('query');
+      });
+    });
+    document.getElementById('graph-upsert-execute').addEventListener('click', async (event) => {
+      await withButtonLoading(event.currentTarget, async () => {
+        await executeGraphCypherAction('upsert');
+      });
+    });
+    document.getElementById('graph-rollback-execute').addEventListener('click', async (event) => {
+      await withButtonLoading(event.currentTarget, async () => {
+        await executeGraphCypherAction('rollback');
+      });
+    });
+    document.getElementById('graph-query-toggle').addEventListener('click', () => {
+      toggleGraphCypherExpanded('query');
+    });
+    document.getElementById('graph-upsert-toggle').addEventListener('click', () => {
+      toggleGraphCypherExpanded('upsert');
+    });
+    document.getElementById('graph-rollback-toggle').addEventListener('click', () => {
+      toggleGraphCypherExpanded('rollback');
+    });
+    document.getElementById('graph-selected-result-toggle').addEventListener('click', () => {
+      toggleGraphResultExpanded();
+    });
+    document.getElementById('graph-ingest-table-body').addEventListener('click', async (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      const action = target.getAttribute('data-action');
+      const rowElement = target.closest('tr[data-job-id]');
+      const jobId = target.getAttribute('data-job-id') || (rowElement instanceof HTMLElement ? (rowElement.getAttribute('data-job-id') || '') : '');
+      try {
+        if (rowElement instanceof HTMLElement) {
+          const selectedRow = state.graphIngestRowsById[String(jobId || '').trim()];
+          if (selectedRow) {
+            applyGraphIngestSelection(jobId);
+            await loadSelectedCypherPlan(jobId);
+          }
+          return;
+        }
+      } catch (error) {
+        showErrorModal(error.message || '操作失敗');
+      }
+    });
     document.getElementById('error-modal').addEventListener('click', (event) => {
       if (event.target && event.target.id === 'error-modal') {
         closeErrorModal();
@@ -724,11 +1627,74 @@
         closeResultModal();
       }
     });
+    document.getElementById('graph-ingest-modal').addEventListener('click', (event) => {
+      if (event.target && event.target.id === 'graph-ingest-modal') {
+        closeGraphIngestModal();
+      }
+    });
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         closeErrorModal();
         closeResultModal();
+        closeGraphIngestModal();
+        closeQueryStateDropdown();
       }
+    });
+
+    document.getElementById('query-state-combo-input').addEventListener('click', async (event) => {
+      const panel = document.getElementById('query-state-dropdown-panel');
+      panel.classList.toggle('show');
+      event.stopPropagation();
+      if (panel.classList.contains('show')) {
+        await loadQueryStateRows();
+      }
+    });
+
+    document.getElementById('query-state-dropdown-panel').addEventListener('click', (event) => {
+      event.stopPropagation();
+    });
+
+    document.getElementById('query-state-dropdown-options').addEventListener('click', (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      const rowElement = target.closest('[data-query-state-id]');
+      if (!(rowElement instanceof HTMLElement)) return;
+      const queryStateId = String(rowElement.getAttribute('data-query-state-id') || '').trim();
+      if (!queryStateId) return;
+      const selectedRow = (state.mcpQueryStateRows || []).find((item) => String(item.id || '').trim() === queryStateId);
+      if (selectedRow) applyQueryStateSelection(selectedRow);
+    });
+
+    ['candidate-search-topic', 'candidate-search-operator', 'candidate-search-sort', 'candidate-search-time-range', 'candidate-search-limit'].forEach((elementId) => {
+      const targetElement = document.getElementById(elementId);
+      if (!targetElement) return;
+      targetElement.addEventListener('change', () => {
+        state.mcpQueryStateId = '';
+        document.getElementById('query-state-combo-input').value = '';
+      });
+      targetElement.addEventListener('input', () => {
+        state.mcpQueryStateId = '';
+        document.getElementById('query-state-combo-input').value = '';
+      });
+    });
+
+    document.addEventListener('click', () => {
+      closeQueryStateDropdown();
+    });
+
+    document.getElementById('btn-delete-query-state').addEventListener('click', async (event) => {
+      const confirmed = window.confirm('確定要刪除目前選擇的搜尋資料嗎？');
+      if (!confirmed) {
+        return;
+      }
+      await withButtonLoading(event.currentTarget, async () => {
+        try {
+          await deleteSelectedQueryState();
+          showSuccess('已刪除搜尋資料');
+        } catch (error) {
+          showErrorModal(error.message || '刪除搜尋資料失敗');
+        }
+      });
     });
 
     (async function initializePage() {
@@ -737,6 +1703,8 @@
         throw new Error('你沒有衛教提醒權限（需要 health_education.* 權限）。');
       }
       switchCreateTab('agent');
+      updateMcpQueryStateNote(null);
+      await loadQueryStateRows();
       await Promise.all([loadSourcePolicy(), loadContents()]);
     })().catch((error) => {
       showErrorModal(error.message || '初始化失敗');

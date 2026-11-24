@@ -303,6 +303,56 @@ class LineMessage(Base):
     created_at = Column(DateTime, default=datetime.now)
 
 
+class WebSearchQueryState(Base):
+    # 目的：保存同一組 Web 搜尋條件的分頁進度與續抓狀態。
+    # 為什麼：避免每次搜尋都回到第一批結果，讓營運可連續匯入新候選內容。
+    __tablename__ = 'web_search_query_states'
+    __table_args__ = (
+        UniqueConstraint('user_id', 'fingerprint', name='uq_web_search_query_state_user_fingerprint'),
+        {'extend_existing': True},
+    )
+
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    user_id = Column(GUID(), ForeignKey('users.id'), nullable=True)
+    fingerprint = Column(String(128), nullable=False)
+    query_payload = Column(JSON, default=dict)
+    keywords = Column(JSON, default=list)
+    operator = Column(String(8), nullable=False, default='AND')
+    sort = Column(String(20), nullable=False, default='relevance')
+    time_range = Column(String(20), nullable=False, default='30d')
+    include_domains = Column(JSON, default=list)
+    page_size = Column(Integer, nullable=False, default=5)
+    offset_next = Column(Integer, nullable=False, default=0)
+    cursor = Column(String(1024), nullable=True)
+    has_more = Column(Boolean, nullable=False, default=True)
+    version = Column(Integer, nullable=False, default=1)
+    expires_at = Column(DateTime, nullable=True)
+    last_executed_at = Column(DateTime, nullable=True)
+    last_success_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class WebSearchExecutionLog(Base):
+    # 目的：記錄每次 Web 搜尋呼叫的條件、結果摘要與錯誤資訊。
+    # 為什麼：提供搜尋可追溯性，便於排查重複匯入與工具回傳異常。
+    __tablename__ = 'web_search_execution_logs'
+    __table_args__ = {'extend_existing': True}
+
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    query_state_id = Column(GUID(), ForeignKey('web_search_query_states.id'), nullable=True)
+    user_id = Column(GUID(), ForeignKey('users.id'), nullable=True)
+    source_name = Column(String(120), nullable=False)
+    mcp_tool_name = Column(String(120), nullable=False)
+    request_payload = Column(JSON, default=dict)
+    result_summary = Column(JSON, default=dict)
+    success = Column(Boolean, nullable=False, default=False)
+    error_code = Column(String(80), nullable=True)
+    error_message = Column(Text, nullable=True)
+    duration_ms = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.now)
+
+
 class Document(Base):
     __tablename__ = 'documents'
     __table_args__ = {'extend_existing': True}
@@ -655,6 +705,7 @@ DialysisSession = _renal_care.DialysisSession
 FollowUpCase = _renal_care.FollowUpCase
 HealthEducationContent = _renal_care.HealthEducationContent
 HealthEducationDeliveryLog = _renal_care.HealthEducationDeliveryLog
+GraphIngestJob = _renal_care.GraphIngestJob
 HealthEducationSourceRule = _renal_care.HealthEducationSourceRule
 MonitoringRecord = _renal_care.MonitoringRecord
 MonitoringReminderDeliveryLog = _renal_care.MonitoringReminderDeliveryLog

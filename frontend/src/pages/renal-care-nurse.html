@@ -1174,15 +1174,59 @@
       gap: 9px;
       overflow-y: auto;
     }
+    .line-new-message-bar {
+      display: none;
+      padding: 8px 14px 0;
+      background: #d7e0e4;
+    }
+    .line-new-message-bar.show {
+      display: flex;
+      justify-content: center;
+    }
+    .line-new-message-btn {
+      border: 1px solid #0f8a95;
+      background: #0f8a95;
+      color: #fff;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 600;
+      padding: 6px 12px;
+      box-shadow: 0 4px 10px rgba(15, 138, 149, 0.24);
+    }
     .line-chat-time {
       align-self: center;
       color: #7a9098;
       font-size: 16px;
       margin: 2px 0;
     }
+    .line-chat-date-separator {
+      align-self: center;
+      color: #6f8791;
+      font-size: 15px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.65);
+      border: 1px solid #bdd0d8;
+      border-radius: 999px;
+      padding: 2px 10px;
+      margin: 2px 0;
+    }
+    .line-msg-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-width: 88%;
+    }
+    .line-msg-item.inbound {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+    .line-msg-item.outbound {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
     .line-msg-bubble {
       width: fit-content;
-      max-width: 88%;
+      max-width: 100%;
       border-radius: 14px;
       padding: 9px 12px;
       font-size: 19px;
@@ -1193,27 +1237,29 @@
       font-weight: 500;
     }
     .line-msg-bubble.inbound {
-      align-self: flex-end;
       background: #11af8f;
       color: #fff;
     }
     .line-msg-bubble.outbound.sender-agent {
-      align-self: flex-start;
       background: #eef4ff;
       border: 1px solid #b9cdef;
       color: #24466a;
     }
     .line-msg-bubble.outbound.sender-operator {
-      align-self: flex-start;
       background: #fff5ea;
       border: 1px solid #e2b37a;
       color: #6a461f;
     }
     .line-msg-bubble.outbound.sender-system {
-      align-self: flex-start;
       background: #edf5f8;
       border: 1px solid #bfd7df;
       color: #2d5663;
+    }
+    .line-msg-time {
+      font-size: 14px;
+      color: #6f8791;
+      line-height: 1;
+      padding: 0 2px;
     }
     .line-chat-footer {
       border-top: 1px solid #d9e6eb;
@@ -1635,6 +1681,10 @@
       lineStatusGroup: 'all',
       linePaneLeftPercent: 50,
       lineAutoRefreshTimer: null,
+      lineSessionsFingerprint: '',
+      lineMessagesFingerprint: '',
+      lineForceScrollToBottomOnce: false,
+      lineUnreadCount: 0,
       nursePermissions: {
         overview: false,
         aiCare: false,
@@ -1744,6 +1794,9 @@
       url.searchParams.set('tab', normalizedTab);
       window.history.replaceState({}, '', url);
       state.tab = normalizedTab;
+      if (normalizedTab === 'line') {
+        state.lineForceScrollToBottomOnce = true;
+      }
       syncLineAutoRefresh();
       try {
         await ensureDataForCurrentTab();
@@ -1863,6 +1916,22 @@
       return `今天 ${date.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
     }
 
+    function formatLineMessageTime(rawValue) {
+      const date = new Date(rawValue);
+      if (Number.isNaN(date.getTime())) return '--:--';
+      const hour = date.getHours();
+      const minute = String(date.getMinutes()).padStart(2, '0');
+      const period = hour < 12 ? '上午' : '下午';
+      const displayHour = (hour % 12) || 12;
+      return `${period}${displayHour}:${minute}`;
+    }
+
+    function formatLineDateLabel(rawValue) {
+      const date = new Date(rawValue);
+      if (Number.isNaN(date.getTime())) return '';
+      return `${date.getMonth() + 1}月${date.getDate()}日`;
+    }
+
     function getBindingStatusLabel(bindingStatus) {
       const value = String(bindingStatus || '').toLowerCase();
       if (value === 'bound') return '已綁定';
@@ -1964,6 +2033,133 @@
       });
     }
 
+    function isLineChatNearBottom(chatBody, threshold = 32) {
+      if (!chatBody) return true;
+      return (chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight) <= threshold;
+    }
+
+    function syncLineUnreadIndicator() {
+      const hintBar = document.getElementById('line-new-message-bar');
+      const countEl = document.getElementById('line-new-message-count');
+      if (countEl) {
+        countEl.textContent = String(Math.max(0, Number(state.lineUnreadCount || 0)));
+      }
+      if (!hintBar) return;
+      hintBar.classList.toggle('show', Number(state.lineUnreadCount || 0) > 0);
+    }
+
+    function clearLineUnreadMessages() {
+      if (Number(state.lineUnreadCount || 0) <= 0) return;
+      state.lineUnreadCount = 0;
+      syncLineUnreadIndicator();
+    }
+
+    function mountLineChatScrollListener() {
+      const chatBody = document.querySelector('.line-chat-body');
+      if (!chatBody) return;
+      chatBody.onscroll = () => {
+        if (isLineChatNearBottom(chatBody)) {
+          clearLineUnreadMessages();
+        }
+      };
+    }
+
+    function buildLineMessageIdentity(message) {
+      return [
+        String((message && message.id) || ''),
+        String((message && message.created_at) || ''),
+        String((message && message.direction) || ''),
+        String((message && message.sender_type) || ''),
+        String((message && message.content) || ''),
+      ].join('|');
+    }
+
+    function buildLineSessionsFingerprint(sessions) {
+      const rows = Array.isArray(sessions) ? sessions : [];
+      return rows.map((session) => {
+        const boundPatient = (session && session.bound_patient) || {};
+        return [
+          String(session.id || ''),
+          String(session.line_user_id || ''),
+          String(session.binding_status || ''),
+          String(session.binding_name || ''),
+          String(session.binding_phone || ''),
+          String(session.mode || ''),
+          String(session.assigned_agent_id || ''),
+          String(boundPatient.patient_id || ''),
+          String(boundPatient.name || ''),
+        ].join('|');
+      }).join(';;');
+    }
+
+    function buildLineMessagesFingerprint(messages) {
+      const rows = Array.isArray(messages) ? messages : [];
+      return rows.map((message) => [
+        String(message.id || ''),
+        String(message.direction || ''),
+        String(message.sender_type || ''),
+        String(message.content || ''),
+        String(message.created_at || ''),
+      ].join('|')).join(';;');
+    }
+
+    function buildLineChatBodyHtml(selectedLineSession) {
+      // 目的：組裝 LINE 對話區塊 HTML（含換日標籤、訊息泡泡與每則時間）。
+      // 為什麼：避免每次重繪時散落字串拼接，並確保時間與日期分隔規則一致。
+      const messageRows = [];
+      let lastDateLabel = '';
+      state.lineMessages.forEach((message) => {
+        const messageDateLabel = formatLineDateLabel(message.created_at);
+        if (messageDateLabel && messageDateLabel !== lastDateLabel) {
+          messageRows.push(`<div class="line-chat-date-separator">${escapeHtml(messageDateLabel)}</div>`);
+          lastDateLabel = messageDateLabel;
+        }
+        messageRows.push(`
+          <div class="line-msg-item ${message.direction || ''}">
+            <div class="line-msg-bubble ${message.direction || ''} sender-${message.sender_type || ''}" data-line-message-id="${escapeHtml(String(message.id || ''))}">${escapeHtml(message.content || '')}</div>
+            <div class="line-msg-time">${escapeHtml(formatLineMessageTime(message.created_at))}</div>
+          </div>
+        `);
+      });
+      return `
+        ${selectedLineSession ? `<div class="line-chat-time">最近更新 ${formatCaseTime(selectedLineSession.updated_at)}</div>` : ''}
+        ${messageRows.join('')}
+      `;
+    }
+
+    function syncLineStageCards() {
+      const stageCards = Array.from(document.querySelectorAll('.line-stage-card[data-line-stage-card]'));
+      if (!stageCards.length) return;
+      stageCards.forEach((card) => {
+        const step = Number(card.getAttribute('data-line-stage-card') || 0);
+        card.classList.toggle('active', step === state.lineExperienceStage);
+      });
+    }
+
+    function patchLineChatBody(newMessageCount = 0) {
+      // 目的：只更新聊天內容區塊，保留使用者目前捲動位置。
+      // 為什麼：輪詢刷新時若整頁重繪會中斷閱讀流程，需改為增量更新並顯示未讀提示。
+      const chatBody = document.querySelector('.line-chat-body');
+      if (!chatBody) return;
+      const selectedLineSession = getSelectedLineSession();
+      const isNearBottom = isLineChatNearBottom(chatBody);
+      const previousScrollTop = chatBody.scrollTop;
+      chatBody.innerHTML = buildLineChatBodyHtml(selectedLineSession);
+      if (state.lineForceScrollToBottomOnce || isNearBottom) {
+        chatBody.scrollTop = chatBody.scrollHeight;
+        state.lineForceScrollToBottomOnce = false;
+        clearLineUnreadMessages();
+      } else {
+        chatBody.scrollTop = previousScrollTop;
+        if (newMessageCount > 0) {
+          state.lineUnreadCount = Number(state.lineUnreadCount || 0) + Number(newMessageCount || 0);
+          syncLineUnreadIndicator();
+        }
+      }
+      syncLineStageCards();
+      mountLineChatScrollListener();
+    }
+
     function mountLineSplitter() {
       const layoutEl = document.getElementById('line-experience-layout');
       const leftPaneEl = document.getElementById('line-pane-left');
@@ -2020,6 +2216,10 @@
     // 為什麼：護理師需要在腎友工作台直接看到對話內容與 AI 階段，避免切頁操作。
     async function loadLineExperienceData() {
       if (state.lineLoading) return;
+      const previousSessionsFingerprint = state.lineSessionsFingerprint;
+      const previousMessagesFingerprint = state.lineMessagesFingerprint;
+      const previousSelectedSessionId = state.selectedLineSessionId;
+      const previousMessageIdentitySet = new Set((state.lineMessages || []).map((message) => buildLineMessageIdentity(message)));
       state.lineLoading = true;
       try {
         const [sessionResponse] = await Promise.all([
@@ -2027,11 +2227,13 @@
           state.lineAgents.length ? Promise.resolve({}) : loadLineAgents(),
         ]);
         state.lineSessions = Array.isArray(sessionResponse.sessions) ? sessionResponse.sessions : [];
+        state.lineSessionsFingerprint = buildLineSessionsFingerprint(state.lineSessions);
         if (!state.selectedLineSessionId && state.lineSessions.length) {
           state.selectedLineSessionId = String((state.lineSessions[0] || {}).id || '');
         }
         if (!state.lineSessions.length) {
           state.lineMessages = [];
+          state.lineMessagesFingerprint = '';
           state.lineExperienceStage = 1;
           return;
         }
@@ -2039,14 +2241,29 @@
         state.selectedLineSessionId = activeSessionId;
         const messagesResponse = await api.get(`/line/sessions/${encodeURIComponent(activeSessionId)}/messages?limit=50`);
         state.lineMessages = Array.isArray(messagesResponse.messages) ? messagesResponse.messages : [];
+        const newMessageCount = state.lineMessages.reduce((count, message) => {
+          return previousMessageIdentitySet.has(buildLineMessageIdentity(message)) ? count : count + 1;
+        }, 0);
+        state.lineMessagesFingerprint = buildLineMessagesFingerprint(state.lineMessages);
         state.lineExperienceStage = inferLineExperienceStage(state.lineMessages);
+        if (state.tab === 'line') {
+          const hasLineLayout = Boolean(document.getElementById('line-experience-layout'));
+          const sessionsChanged = previousSessionsFingerprint !== state.lineSessionsFingerprint;
+          const selectedSessionChanged = previousSelectedSessionId !== state.selectedLineSessionId;
+          const messagesChanged = previousMessagesFingerprint !== state.lineMessagesFingerprint;
+          if (selectedSessionChanged) {
+            state.lineUnreadCount = 0;
+          }
+          if ((!hasLineLayout) || sessionsChanged || selectedSessionChanged) {
+            renderContent();
+          } else if (messagesChanged) {
+            patchLineChatBody(newMessageCount);
+          }
+        }
       } catch (error) {
         showError(error.message || '載入 LINE 對話失敗');
       } finally {
         state.lineLoading = false;
-        if (state.tab === 'line') {
-          renderContent();
-        }
       }
     }
 
@@ -2354,10 +2571,12 @@
                 </div>
               </header>
               <div class="line-chat-body">
-                ${selectedLineSession ? `<div class="line-chat-time">最近更新 ${formatCaseTime(selectedLineSession.updated_at)}</div>` : ''}
                 ${state.lineLoading ? '<div class="line-empty">LINE 對話載入中...</div>' : ''}
                 ${(!state.lineLoading && !state.lineSessions.length) ? '<div class="line-empty">目前沒有 LINE 對話。可先用 LINE 傳送一則訊息觸發會話建立。</div>' : ''}
-                ${state.lineMessages.map((message) => `<div class="line-msg-bubble ${message.direction || ''} sender-${message.sender_type || ''}">${escapeHtml(message.content || '')}</div>`).join('')}
+                ${buildLineChatBodyHtml(selectedLineSession)}
+              </div>
+              <div id="line-new-message-bar" class="line-new-message-bar ${state.lineUnreadCount > 0 ? 'show' : ''}">
+                <button type="button" class="line-new-message-btn" data-line-scroll-latest="1">有 <span id="line-new-message-count">${state.lineUnreadCount}</span> 則新訊息</button>
               </div>
               <div class="line-control-grid">
                 <select id="line-mode-select" class="line-control-field">
@@ -2408,7 +2627,7 @@
                   </section>
                   <section class="line-stage-panel">
                 ${lineStageDefinitions.map((row) => `
-                  <article class="line-stage-card ${state.lineExperienceStage === row.step ? 'active' : ''}">
+                  <article class="line-stage-card ${state.lineExperienceStage === row.step ? 'active' : ''}" data-line-stage-card="${row.step}">
                     <div class="line-stage-index">${row.step}</div>
                     <div class="line-stage-body">
                       <strong>${row.title}</strong>
@@ -2422,7 +2641,12 @@
             </aside>
           </div>
         `;
-        scrollLineChatToBottom();
+        if (state.lineForceScrollToBottomOnce) {
+          scrollLineChatToBottom();
+          state.lineForceScrollToBottomOnce = false;
+        }
+        mountLineChatScrollListener();
+        syncLineUnreadIndicator();
         mountLineSplitter();
         return;
       }
@@ -2808,9 +3032,17 @@
         window.location.href = '/pages/renals.html';
         return;
       }
+      const scrollLatestButton = event.target.closest('[data-line-scroll-latest]');
+      if (scrollLatestButton) {
+        scrollLineChatToBottom();
+        clearLineUnreadMessages();
+        return;
+      }
       const lineSessionButton = event.target.closest('[data-line-session-id]');
       if (lineSessionButton) {
         state.selectedLineSessionId = String(lineSessionButton.getAttribute('data-line-session-id') || '');
+        state.lineForceScrollToBottomOnce = true;
+        state.lineUnreadCount = 0;
         loadLineExperienceData();
         renderContent();
         return;
@@ -2841,6 +3073,8 @@
       const selectedSessionId = String(sessionSelect.value || '');
       if (!selectedSessionId) return;
       state.selectedLineSessionId = selectedSessionId;
+      state.lineForceScrollToBottomOnce = true;
+      state.lineUnreadCount = 0;
       loadLineExperienceData();
       renderContent();
     });

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, time
 
 import httpx
@@ -58,7 +59,7 @@ class MonitoringReminderService:
         # 為什麼：後台 UI 需要同一 API 同步顯示模板與時段設定，降低操作成本。
         policy_rows = []
         for window in ('MORNING', 'EVENING'):
-            policy_rows.append(self._get_or_create_default_policy(db=db, window=window))
+            policy_rows.append(self._get_or_create_default_policy(db=db, window=window, apply_legacy_upgrade=True))
         db.commit()
         return {
             'ok': True,
@@ -86,7 +87,7 @@ class MonitoringReminderService:
             message_template = str(payload.get('message_template') or '').strip()
             if not message_template:
                 raise validation_error('message_template 不可為空')
-            row.message_template = message_template
+            row.message_template = self._normalize_policy_template_text(message_template)
         db.add(row)
         db.commit()
         db.refresh(row)
@@ -153,8 +154,18 @@ class MonitoringReminderService:
         # 為什麼：排程任務需要批次觸發並留下 job 與 delivery log 追溯。
         normalized_window = self._normalize_window(window=window)
 
-        policy = self._get_or_create_default_policy(db=db, window=normalized_window)
-        patient_rows = db.query(RenalPatient).filter(RenalPatient.enabled == True).all()  # noqa: E712
+        policy = self._get_or_create_default_policy(db=db, window=normalized_window, apply_legacy_upgrade=False)
+        if not bool(getattr(policy, 'enabled', True)):
+            return {
+                'ok': True,
+                'date': target_date.isoformat(),
+                'window': normalized_window,
+                'scheduled': 0,
+                'sent': 0,
+                'skipped': 0,
+                'failed': 0,
+            }
+        patient_rows = db.query(RenalPatient).order_by(RenalPatient.patient_code.asc()).all()
         active_binding_map = self._build_active_line_binding_map(db=db)
         scheduled_count = 0
         sent_count = 0
@@ -201,6 +212,21 @@ class MonitoringReminderService:
             )
             db.add(job)
             db.flush()
+
+            if not bool(getattr(patient, 'enabled', True)):
+                job.status = 'skipped'
+                job.processed_at = datetime.now()
+                job.error_message = '病患已停用，略過提醒發送'
+                self._append_delivery_log(
+                    db=db,
+                    job_id=job.id,
+                    patient_id=patient.id,
+                    line_user_id=None,
+                    delivery_status='skipped',
+                    detail='病患已停用，略過提醒發送',
+                )
+                skipped_count += 1
+                continue
 
             if not line_user_id:
                 job.status = 'skipped'
@@ -385,7 +411,7 @@ class MonitoringReminderService:
                 return True
         return False
 
-    def _get_or_create_default_policy(self, *, db: Session, window: str) -> MonitoringReminderPolicy:
+    def _get_or_create_default_policy(self, *, db: Session, window: str, apply_legacy_upgrade: bool) -> MonitoringReminderPolicy:
         # 目的：提供提醒派送預設 policy，並相容升級舊版模板內容。
         # 為什麼：舊模板可能寫死 MORNING/EVENING 且缺少格式提示，需在讀取時自動修正。
         normalized_window = str(window or '').strip().upper()
@@ -394,13 +420,13 @@ class MonitoringReminderService:
             .filter(
                 MonitoringReminderPolicy.patient_id.is_(None),
                 MonitoringReminderPolicy.window == normalized_window,
-                MonitoringReminderPolicy.enabled == True,  # noqa: E712
             )
+            .order_by(MonitoringReminderPolicy.updated_at.desc(), MonitoringReminderPolicy.created_at.desc())
             .first()
         )
         if policy is not None:
             upgraded_template = self._build_default_reminder_template(window=normalized_window)
-            if self._should_upgrade_template(message_template=str(policy.message_template or '').strip(), window=normalized_window):
+            if apply_legacy_upgrade and self._should_upgrade_template(message_template=str(policy.message_template or '').strip(), window=normalized_window):
                 policy.message_template = upgraded_template
                 db.add(policy)
                 db.flush()
@@ -421,18 +447,53 @@ class MonitoringReminderService:
     def _build_default_reminder_template(self, *, window: str) -> str:
         normalized_window = '早晨' if str(window or '').strip().upper() == 'MORNING' else '晚間'
         return (
-            '{patient_name} 您好，請完成{window}回報：血壓、體重{glucose_hint}。'
-            '格式範例：血壓 128/76、體重 63.4kg{glucose_example}'
+            '{patient_name} 您好，請完成{window}回報：血壓、心跳、體重{glucose_hint}。'
+            '格式範例：血壓 128/76、心跳 72 次/分、體重 63.4kg{glucose_example}'
         ).replace('{window}', normalized_window)
+
+    def _normalize_policy_template_text(self, template_text: str) -> str:
+        normalized_text = str(template_text or '').strip()
+        if not normalized_text:
+            return normalized_text
+        upgraded_text = normalized_text.replace('血壓、體重', '血壓、心跳、體重')
+        upgraded_text = upgraded_text.replace('血壓，體重', '血壓、心跳、體重')
+        upgraded_text = upgraded_text.replace('血壓,體重', '血壓、心跳、體重')
+        upgraded_text = upgraded_text.replace('血壓與體重', '血壓、心跳、體重')
+        upgraded_text = upgraded_text.replace('血壓和體重', '血壓、心跳、體重')
+        upgraded_text = upgraded_text.replace('血壓/體重', '血壓、心跳、體重')
+        upgraded_text = upgraded_text.replace('血壓 128/76、體重 63.4kg', '血壓 128/76、心跳 72 次/分、體重 63.4kg')
+        upgraded_text = re.sub(r'血壓\s*128\s*/\s*76\s*[、，,]\s*體重\s*63\.4\s*kg', '血壓 128/76、心跳 72 次/分、體重 63.4kg', upgraded_text)
+        return upgraded_text
+
+    def _ensure_monitoring_fields_text(self, *, rendered_text: str) -> str:
+        # 目的：確保最終提醒訊息包含血壓、心跳、體重三項。
+        # 為什麼：即使 policy 自訂字串沿用舊版模板，也要避免派送遺漏心跳項目。
+        normalized_text = str(rendered_text or '').strip()
+        if not normalized_text:
+            return normalized_text
+        has_systolic = '血壓' in normalized_text
+        has_pulse = '心跳' in normalized_text
+        has_weight = '體重' in normalized_text
+        if has_systolic and has_pulse and has_weight:
+            return normalized_text
+        guide_text = '請回報項目：血壓、心跳、體重。'
+        if guide_text in normalized_text:
+            return normalized_text
+        if normalized_text.endswith(('。', '！', '？')):
+            return f'{normalized_text}{guide_text}'
+        return f'{normalized_text}。{guide_text}'
 
     def _should_upgrade_template(self, *, message_template: str, window: str) -> bool:
         normalized_text = str(message_template or '').strip()
         if not normalized_text:
             return True
-        legacy_window = str(window or '').strip().upper()
-        if f'完成{legacy_window}回報' in normalized_text:
+        if '完成MORNING回報' in normalized_text or '完成EVENING回報' in normalized_text:
             return True
-        if '格式範例' not in normalized_text:
+        if '{patient_name} 您好，請完成早晨回報：血壓、體重' in normalized_text:
+            return True
+        if '{patient_name} 您好，請完成晚間回報：血壓、體重' in normalized_text:
+            return True
+        if '格式範例：血壓 128/76、體重 63.4kg' in normalized_text:
             return True
         return False
 
@@ -442,12 +503,14 @@ class MonitoringReminderService:
         glucose_hint = '，並補上血糖' if is_diabetic else ''
         glucose_example = '、血糖 142 mg/dL' if is_diabetic else ''
         template = str(message_template or '').strip() or self._build_default_reminder_template(window=str(window or '').strip().upper())
-        return (
+        template = self._normalize_policy_template_text(template)
+        rendered_text = (
             template.replace('{patient_name}', normalized_patient_name)
             .replace('{window}', normalized_window)
             .replace('{glucose_hint}', glucose_hint)
             .replace('{glucose_example}', glucose_example)
         )
+        return self._ensure_monitoring_fields_text(rendered_text=rendered_text)
 
     def _append_line_console_message(self, *, db: Session, line_user_id: str, text: str) -> None:
         # 目的：將催報訊息同步到 LINE 對話中心訊息紀錄。

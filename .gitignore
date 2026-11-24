@@ -74,3 +74,13 @@ build/
 # Temporary files
 *.tmp
 *.temp
+
+# 本機分析產物與敏感資料
+/.archify/
+/.claude/settings.local.json
+/line_msg12.jpg
+/neo4j/data/
+/neo4j/import/
+/neo4j/init_db/
+/neo4j/init_db_*.cypher
+/neo4j/run_main.sh

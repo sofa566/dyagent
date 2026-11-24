@@ -28,6 +28,7 @@ from src.models import (
     User,
 )
 from src.services.chat_router import ChatRouter
+from src.services.graphrag import renal_graphrag_service
 from src.services.line_onboarding_service import line_onboarding_service
 from src.services.redis_service import redis_service
 from src.services.renal_monitoring_service import renal_monitoring_service
@@ -36,6 +37,25 @@ router = APIRouter()
 logger = get_logger(__name__)
 
 MONITORING_DRAFT_TTL_SECONDS = 24 * 60 * 60
+MONITORING_CORRECTION_KEYWORDS = ('更正', '修改', '改成', '打錯')
+MORNING_HINT_KEYWORDS = ('早上', '早晨', '上午', 'am')
+EVENING_HINT_KEYWORDS = ('晚上', '晚間', '下午', 'pm')
+QUESTION_HINT_KEYWORDS = ('請列出', '多少', '為什麼', '是什麼', '什麼問題', '毫克', '100g', '每100g', 'mg')
+MONITORING_CONTEXT_KEYWORDS = ('回報', '記錄', '紀錄', '血壓', '心跳', '體重', '血糖', '公斤', 'kg', '次/分')
+LAYA_SCOPE_REJECT_PROMPT = '抱歉，你所輸入資料無法辨認或超出系統服務範圍，請輸入與身體狀況、醫療照護或飲食相關內容。'
+LAYA_SCOPE_QUESTION_KEY = 'is_medical_or_food_related'
+LAYA_SCOPE_QUESTION_INSTRUCTIONS = (
+    '請判斷訊息是否屬於腎友照護可處理範圍。'
+    '凡是與身體症狀、醫學照護、腎臟病、洗腎/透析、用藥、飲食禁忌、食物建議、健康監測相關，皆判定為 in_scope。'
+    '若是亂碼、無意義片段、惡搞字串、或與醫療/飲食無關，請判定為 out_of_scope。'
+)
+LAYA_SCOPE_IN_SCOPE_CRITERIA = (
+    '訊息與身體症狀、醫學照護、腎臟病、洗腎/透析相關問題、用藥、飲食食物、飲食禁忌、'
+    '可吃/不能吃、食物建議或健康監測有關。'
+)
+LAYA_SCOPE_OUT_OF_SCOPE_CRITERIA = (
+    '訊息是亂碼、無意義片段、惡搞字串，或與身體/醫療/飲食無關的一般話題。'
+)
 
 
 def _verify_line_signature(*, raw_body: bytes, header_signature: str) -> bool:
@@ -153,6 +173,46 @@ def _run_agent_reply(*, db: Session, session: LineChannelSession, user_message: 
     ).strip()
 
 
+def _build_graphrag_reply(*, db: Session, session: LineChannelSession, user_message: str) -> str | None:
+    # 目的：執行 LINE 腎友問答 GraphRAG + Guardrails 全流程。
+    # 為什麼：Phase 2/3 要求將圖譜證據、病患上下文與安全規則整合成同一路徑。
+    patient_id = str(session.bound_patient_id or '').strip() or None
+    line_user_id = str(session.line_user_id or '').strip() or None
+    logger.info(
+        'line_graphrag_start',
+        session_id=str(getattr(session, 'id', '') or ''),
+        line_user_id=str(line_user_id or ''),
+        has_patient_id=bool(patient_id),
+        user_message_preview=str(user_message or '')[:120],
+    )
+    answer_result = renal_graphrag_service.answer_question(
+        db=db,
+        user_query=str(user_message or '').strip(),
+        patient_id=patient_id,
+        line_user_id=line_user_id,
+    )
+    logger.info(
+        'line_graphrag_done',
+        session_id=str(getattr(session, 'id', '') or ''),
+        line_user_id=str(line_user_id or ''),
+        graph_ok=bool(getattr(answer_result.trace, 'ok', False)),
+        hit_count=int(getattr(answer_result.trace, 'hit_count', 0) or 0),
+        blocked=bool(getattr(answer_result.guardrail_decision, 'blocked', False)),
+        reason_code=str(getattr(answer_result.guardrail_decision, 'reason_code', '') or ''),
+        fallback_reason=str(getattr(answer_result.guardrail_decision, 'fallback_reason', '') or ''),
+        answer_length=len(str(getattr(answer_result, 'answer_text', '') or '')),
+    )
+    answer_text = str(getattr(answer_result, 'answer_text', '') or '').strip()
+    if not answer_text:
+        logger.info(
+            'line_graphrag_empty_answer',
+            error_code=str(getattr(answer_result.trace, 'error_code', '') or ''),
+            fallback_reason=str(getattr(answer_result.guardrail_decision, 'fallback_reason', '') or ''),
+        )
+        return None
+    return answer_text
+
+
 def _parse_blood_pressure(text: str) -> tuple[int, int] | None:
     matched = re.search(r'(\d{2,3})\s*/\s*(\d{2,3})', str(text or ''))
     if matched is None:
@@ -163,44 +223,21 @@ def _parse_blood_pressure(text: str) -> tuple[int, int] | None:
 
 
 def _parse_weight_kg(text: str) -> float | None:
-    # 目的：從 LINE 自由格式文字抽取體重（kg）。
-    # 為什麼：病患常用「114/74，70.9」等簡寫，需支援無單位與逗號分隔情境。
+    # 目的：從 LINE 文字抽取體重（kg）。
+    # 為什麼：同時支援「體重80」與「80kg」，降低病患回報格式門檻。
     normalized_text = str(text or '').strip().lower()
     if not normalized_text:
         return None
-    keyword_patterns = [
-        r'體重\s*[:：]?\s*(\d{2,3}(?:\.\d{1,2})?)',
-        r'wt\s*[:：]?\s*(\d{2,3}(?:\.\d{1,2})?)',
-        r'weight\s*[:：]?\s*(\d{2,3}(?:\.\d{1,2})?)',
-    ]
-    for pattern in keyword_patterns:
-        matched = re.search(pattern, normalized_text)
-        if matched is not None:
-            return float(matched.group(1))
-
     unit_patterns = [
         r'(\d{2,3}(?:\.\d{1,2})?)\s*kg',
         r'(\d{2,3}(?:\.\d{1,2})?)\s*公斤',
+        r'體重\s*[:：]?\s*(\d{2,3}(?:\.\d{1,2})?)',
+        r'weight\s*[:：]?\s*(\d{2,3}(?:\.\d{1,2})?)',
     ]
     for pattern in unit_patterns:
         matched = re.search(pattern, normalized_text)
         if matched is not None:
             return float(matched.group(1))
-
-    blood_pressure_match = re.search(r'\d{2,3}\s*/\s*\d{2,3}', normalized_text)
-    text_without_bp = normalized_text
-    if blood_pressure_match is not None:
-        start, end = blood_pressure_match.span()
-        text_without_bp = f'{normalized_text[:start]} {normalized_text[end:]}'
-
-    for matched in re.finditer(r'(?<!\d)(\d{2,3}(?:\.\d{1,2})?)(?!\d)', text_without_bp):
-        matched_value = float(matched.group(1))
-        if matched_value < 20 or matched_value > 250:
-            continue
-        nearby_text = text_without_bp[max(0, matched.start() - 6): matched.end() + 6]
-        if '血糖' in nearby_text or 'glucose' in nearby_text:
-            continue
-        return matched_value
     return None
 
 
@@ -210,6 +247,24 @@ def _parse_blood_glucose(text: str) -> int | None:
         r'glucose\s*[:：]?\s*(\d{2,3})',
     ]
     normalized_text = str(text or '').lower()
+    for pattern in patterns:
+        matched = re.search(pattern, normalized_text)
+        if matched is not None:
+            return int(matched.group(1))
+    return None
+
+
+def _parse_pulse(text: str) -> int | None:
+    # 目的：從 LINE 自由格式文字抽取心跳（次/分）。
+    # 為什麼：同時支援「心跳73」與「73次/分」，兼顧易用性與辨識穩定性。
+    normalized_text = str(text or '').strip().lower()
+    patterns = [
+        r'(\d{2,3})\s*(?:次/分|次)',
+        r'心跳\s*[:：]?\s*(\d{2,3})',
+        r'脈搏\s*[:：]?\s*(\d{2,3})',
+        r'pulse\s*[:：]?\s*(\d{2,3})',
+        r'hr\s*[:：]?\s*(\d{2,3})',
+    ]
     for pattern in patterns:
         matched = re.search(pattern, normalized_text)
         if matched is not None:
@@ -270,12 +325,155 @@ def _build_measurements_from_text(text: str) -> dict:
     glucose_value = _parse_blood_glucose(text)
     if glucose_value is not None:
         measurements['blood_glucose_mg_dl'] = glucose_value
+    pulse_value = _parse_pulse(text)
+    if pulse_value is not None:
+        measurements['pulse'] = pulse_value
     return measurements
+
+
+def _is_correction_message(text: str) -> bool:
+    normalized_text = str(text or '').strip().lower()
+    if not normalized_text:
+        return False
+    return any(keyword in normalized_text for keyword in MONITORING_CORRECTION_KEYWORDS)
+
+
+def _is_question_like_message(text: str) -> bool:
+    normalized_text = str(text or '').strip().lower()
+    if not normalized_text:
+        return False
+    if '?' in normalized_text or '？' in normalized_text:
+        return True
+    return any(keyword in normalized_text for keyword in QUESTION_HINT_KEYWORDS)
+
+
+def _has_monitoring_context(text: str) -> bool:
+    normalized_text = str(text or '').strip().lower()
+    if not normalized_text:
+        return False
+    return any(keyword in normalized_text for keyword in MONITORING_CONTEXT_KEYWORDS)
+
+
+def _build_laya_scope_request_payload(*, inbound_text: str) -> dict:
+    return {
+        'state': {'request': str(inbound_text or '').strip()},
+        'questions': {
+            LAYA_SCOPE_QUESTION_KEY: {
+                'type': 'choice',
+                'instructions': LAYA_SCOPE_QUESTION_INSTRUCTIONS,
+                'criteria': {
+                    'in_scope': LAYA_SCOPE_IN_SCOPE_CRITERIA,
+                    'out_of_scope': LAYA_SCOPE_OUT_OF_SCOPE_CRITERIA,
+                },
+            }
+        },
+    }
+
+
+def _extract_laya_scope_choice(*, response_json: dict) -> str | None:
+    answers = response_json.get('answers') if isinstance(response_json.get('answers'), dict) else {}
+    scope_answer = answers.get(LAYA_SCOPE_QUESTION_KEY) if isinstance(answers, dict) else None
+    if not isinstance(scope_answer, dict):
+        return None
+    choice_value = str(scope_answer.get('choice') or '').strip().lower()
+    if choice_value in {'in_scope', 'out_of_scope'}:
+        return choice_value
+    return None
+
+
+def _is_laya_scope_review(*, response_json: dict) -> bool:
+    answers = response_json.get('answers') if isinstance(response_json.get('answers'), dict) else {}
+    scope_answer = answers.get(LAYA_SCOPE_QUESTION_KEY) if isinstance(answers, dict) else None
+    if not isinstance(scope_answer, dict):
+        return False
+    route = str(scope_answer.get('route') or '').strip().lower()
+    if route == 'review':
+        return True
+    if bool(scope_answer.get('abstain', False)):
+        return True
+    if bool(scope_answer.get('outbound', False)):
+        return True
+    return False
+
+
+def _allow_message_by_laya_http(*, inbound_text: str) -> bool | None:
+    # 目的：透過 laya-server HTTP 取得範圍分類結果。
+    # 為什麼：以專用 decision engine 做身體/醫療/飲食領域閘門，避免無關訊息落入問答。
+    laya_base_url = str(getattr(settings, 'LINE_LAYA_BASE_URL', '') or '').strip().rstrip('/')
+    if not laya_base_url:
+        return None
+
+    endpoint_path = str(getattr(settings, 'LINE_LAYA_ENDPOINT_PATH', '/v1/systemone') or '/v1/systemone').strip()
+    normalized_endpoint_path = endpoint_path if endpoint_path.startswith('/') else f'/{endpoint_path}'
+    laya_url = f'{laya_base_url}{normalized_endpoint_path}'
+    timeout_seconds = float(getattr(settings, 'LINE_LAYA_TIMEOUT_SECONDS', 3) or 3)
+    request_payload = _build_laya_scope_request_payload(inbound_text=inbound_text)
+
+    response = httpx.post(laya_url, json=request_payload, timeout=timeout_seconds)
+    if response.status_code >= 400:
+        logger.warning(
+            'line_scope_laya_http_error',
+            status_code=response.status_code,
+            endpoint=normalized_endpoint_path,
+            body_preview=str(response.text or '')[:200],
+        )
+        return None
+
+    parsed_json = response.json()
+    response_json = parsed_json if isinstance(parsed_json, dict) else {}
+    if _is_laya_scope_review(response_json=response_json):
+        return False
+
+    choice_result = _extract_laya_scope_choice(response_json=response_json)
+    if choice_result is None:
+        logger.warning(
+            'line_scope_laya_invalid_response',
+            endpoint=normalized_endpoint_path,
+            response_preview=str(response_json)[:300],
+        )
+        return None
+    logger.debug(
+        'line_scope_laya_choice_result',
+        endpoint=normalized_endpoint_path,
+        choice=choice_result,
+        message_preview=str(inbound_text or '')[:120],
+    )
+    return choice_result == 'in_scope'
+
+
+def _allow_message_by_laya_scope(*, session: LineChannelSession, inbound_text: str) -> bool:
+    # 目的：使用 laya-server HTTP 判斷訊息是否屬於身體/醫療/飲食範圍。
+    # 為什麼：把領域外輸入擋在 GraphRAG 前，降低亂碼與無關問題造成的錯誤回覆。
+    normalized_text = str(inbound_text or '').strip()
+    if not normalized_text:
+        return False
+
+    try:
+        laya_allow = _allow_message_by_laya_http(inbound_text=normalized_text)
+        if isinstance(laya_allow, bool):
+            return laya_allow
+    except Exception as error:
+        logger.warning(
+            'line_scope_filter_failed',
+            error=str(error)[:300],
+            session_id=str(getattr(session, 'id', '') or ''),
+        )
+
+    return True
+
+
+def _resolve_record_type_from_text(*, text: str, now: datetime) -> str:
+    normalized_text = str(text or '').strip().lower()
+    if any(keyword in normalized_text for keyword in MORNING_HINT_KEYWORDS):
+        return 'MORNING'
+    if any(keyword in normalized_text for keyword in EVENING_HINT_KEYWORDS):
+        return 'EVENING'
+    return _resolve_monitoring_record_type(now)
 
 
 def _merge_measurements(*, draft_measurements: dict, incoming_measurements: dict) -> dict:
     merged = dict(draft_measurements or {})
-    for field_name in ('systolic', 'diastolic', 'weight_kg', 'blood_glucose_mg_dl'):
+    for field_name in ('systolic', 'diastolic', 'pulse', 'weight_kg', 'blood_glucose_mg_dl'):
         if incoming_measurements.get(field_name) is not None:
             merged[field_name] = incoming_measurements[field_name]
     return merged
@@ -285,6 +483,8 @@ def _list_missing_measurements(*, patient: RenalPatient, measurements: dict) -> 
     missing_fields: list[str] = []
     if measurements.get('systolic') is None or measurements.get('diastolic') is None:
         missing_fields.append('血壓')
+    if measurements.get('pulse') is None:
+        missing_fields.append('心跳')
     if measurements.get('weight_kg') is None:
         missing_fields.append('體重')
     if bool(getattr(patient, 'is_diabetic', False)) and measurements.get('blood_glucose_mg_dl') is None:
@@ -325,7 +525,7 @@ def _find_existing_patient_record(
 
 def _is_same_measurements(*, record: MonitoringRecord, measurements: dict) -> bool:
     stored_measurements = record.measurements if isinstance(record.measurements, dict) else {}
-    comparable_fields = ('systolic', 'diastolic', 'weight_kg', 'blood_glucose_mg_dl')
+    comparable_fields = ('systolic', 'diastolic', 'pulse', 'weight_kg', 'blood_glucose_mg_dl')
     return all(stored_measurements.get(field_name) == measurements.get(field_name) for field_name in comparable_fields)
 
 
@@ -348,36 +548,122 @@ def _persist_monitoring_record(
     if existing_record is not None and _is_same_measurements(record=existing_record, measurements=measurements_payload):
         systolic = int(measurements_payload.get('systolic') or 0)
         diastolic = int(measurements_payload.get('diastolic') or 0)
+        pulse_value = int(measurements_payload.get('pulse') or 0)
         weight_kg = float(measurements_payload.get('weight_kg') or 0)
         glucose_value = measurements_payload.get('blood_glucose_mg_dl')
         if glucose_value is not None:
-            return True, f'今天同時段已紀錄你的血壓{systolic}/{diastolic}、體重 {weight_kg}kg、血糖 {glucose_value} mg/dL。'
-        return True, f'今天同時段已紀錄你的血壓{systolic}/{diastolic}、體重 {weight_kg}kg。'
+            return True, f'今天同時段已紀錄你的血壓{systolic}/{diastolic}、心跳 {pulse_value} 次/分、體重 {weight_kg}kg、血糖 {glucose_value} mg/dL。'
+        return True, f'今天同時段已紀錄你的血壓{systolic}/{diastolic}、心跳 {pulse_value} 次/分、體重 {weight_kg}kg。'
 
-    try:
-        renal_monitoring_service.create_monitoring_record(
-            db=db,
-            payload={
-                'patient_id': str(patient.patient_code or ''),
-                'record_type': record_type,
-                'recorded_at': recorded_at.isoformat(),
-                'submitted_by_role': 'PATIENT',
-                'measurements': measurements_payload,
-                'symptoms': {},
-                'confirmed': True,
-            },
-        )
-    except Exception as error:
-        logger.warning('line_monitoring_write_failed', error=str(error)[:300])
-        return False, '已收到你的量測資料，但系統寫入暫時失敗，請稍後再試一次。'
+    if existing_record is not None:
+        existing_record.measurements = dict(measurements_payload or {})
+        db.add(existing_record)
+        db.commit()
+        db.refresh(existing_record)
+    else:
+        try:
+            renal_monitoring_service.create_monitoring_record(
+                db=db,
+                payload={
+                    'patient_id': str(patient.patient_code or ''),
+                    'record_type': record_type,
+                    'recorded_at': recorded_at.isoformat(),
+                    'submitted_by_role': 'PATIENT',
+                    'measurements': measurements_payload,
+                    'symptoms': {},
+                    'confirmed': True,
+                },
+            )
+        except Exception as error:
+            logger.warning('line_monitoring_write_failed', error=str(error)[:300])
+            return False, '已收到你的量測資料，但系統寫入暫時失敗，請稍後再試一次。'
 
     systolic = int(measurements_payload.get('systolic') or 0)
     diastolic = int(measurements_payload.get('diastolic') or 0)
+    pulse_value = int(measurements_payload.get('pulse') or 0)
     weight_kg = float(measurements_payload.get('weight_kg') or 0)
     glucose_value = measurements_payload.get('blood_glucose_mg_dl')
     if glucose_value is not None:
-        return True, f'收到你的血壓{systolic}/{diastolic}，體重 {weight_kg}kg，血糖 {glucose_value} mg/dL，紀錄完成。'
-    return True, f'收到你的血壓{systolic}/{diastolic}，體重 {weight_kg}kg，紀錄完成。'
+        return True, f'收到你的血壓{systolic}/{diastolic}，心跳 {pulse_value} 次/分，體重 {weight_kg}kg，血糖 {glucose_value} mg/dL，紀錄完成。'
+    return True, f'收到你的血壓{systolic}/{diastolic}，心跳 {pulse_value} 次/分，體重 {weight_kg}kg，紀錄完成。'
+
+
+def _build_correction_changes_text(*, previous_measurements: dict, updated_measurements: dict) -> str:
+    # 目的：產生更正文案中的欄位差異摘要。
+    # 為什麼：讓病患能快速確認哪些數值已被覆蓋，降低誤修正風險。
+    field_labels = {
+        'systolic': '收縮壓',
+        'diastolic': '舒張壓',
+        'pulse': '心跳',
+        'weight_kg': '體重',
+        'blood_glucose_mg_dl': '血糖',
+    }
+    changed_fields: list[str] = []
+    for field_name, field_label in field_labels.items():
+        previous_value = previous_measurements.get(field_name)
+        updated_value = updated_measurements.get(field_name)
+        if previous_value == updated_value:
+            continue
+        changed_fields.append(f'{field_label} {previous_value} → {updated_value}')
+    return '；'.join(changed_fields)
+
+
+def _apply_monitoring_correction(
+    *,
+    db: Session,
+    patient: RenalPatient,
+    inbound_text: str,
+    recorded_at: datetime,
+) -> tuple[bool, str]:
+    # 目的：將病患更正訊息覆蓋到當日指定時段既有紀錄。
+    # 為什麼：需求要求每日 AM/PM 各一筆，且更正只能改當下時段，避免跨時段覆蓋。
+    record_type = _resolve_monitoring_record_type(recorded_at)
+    existing_record = _find_existing_patient_record(
+        db=db,
+        patient=patient,
+        recorded_at=recorded_at,
+        record_type=record_type,
+    )
+    if existing_record is None:
+        return True, '今天這個時段尚無可更正的回報，請先提供一次完整量測（血壓、心跳、體重）。'
+
+    incoming_measurements = _build_measurements_from_text(inbound_text)
+    if not incoming_measurements:
+        return True, '請提供要更正的數值（血壓、心跳、體重，糖友可加血糖）。'
+
+    stored_measurements = existing_record.measurements if isinstance(existing_record.measurements, dict) else {}
+    merged_measurements = _merge_measurements(
+        draft_measurements=stored_measurements,
+        incoming_measurements=incoming_measurements,
+    )
+    missing_fields = _list_missing_measurements(patient=patient, measurements=merged_measurements)
+    if missing_fields:
+        return True, _format_missing_measurement_prompt(missing_fields=missing_fields)
+
+    existing_record.measurements = dict(merged_measurements)
+    db.add(existing_record)
+    db.commit()
+    db.refresh(existing_record)
+
+    changes_text = _build_correction_changes_text(
+        previous_measurements=stored_measurements,
+        updated_measurements=merged_measurements,
+    )
+    if not changes_text:
+        return True, '本次更正與原紀錄相同，資料已維持不變。'
+    return True, f'已完成更正：{changes_text}。'
+
+
+def _should_route_to_monitoring(*, inbound_text: str, incoming_measurements: dict) -> bool:
+    # 目的：判斷訊息是否應進入量測流程。
+    # 為什麼：避免問答訊息被誤判為量測，導致錯誤回覆「缺欄位」。
+    if _is_correction_message(inbound_text):
+        return True
+    if incoming_measurements:
+        return True
+    if _is_question_like_message(inbound_text) and not _has_monitoring_context(inbound_text):
+        return False
+    return False
 
 
 def _find_bound_patient_for_session(*, db: Session, session: LineChannelSession) -> RenalPatient | None:
@@ -394,18 +680,57 @@ def _find_bound_patient_for_session(*, db: Session, session: LineChannelSession)
 
 
 async def _try_handle_monitoring_report_message(*, db: Session, session: LineChannelSession, inbound_text: str) -> tuple[bool, str | None]:
-    # 目的：辨識 LINE 文字中的血壓/體重/血糖回報並寫入監測紀錄。
+    # 目的：辨識 LINE 文字中的血壓/心跳/體重/血糖回報並寫入監測紀錄。
     # 為什麼：腎友回報屬高頻固定流程，需提供可預期的即時確認而非完全依賴 LLM 自由回覆。
     patient = _find_bound_patient_for_session(db=db, session=session)
     if patient is None:
+        logger.info(
+            'line_monitoring_skip_patient_not_found',
+            line_user_id=str(getattr(session, 'line_user_id', '') or ''),
+            session_id=str(getattr(session, 'id', '') or ''),
+            binding_status=str(getattr(session, 'binding_status', '') or ''),
+            bound_patient_id=str(getattr(session, 'bound_patient_id', '') or ''),
+        )
         return False, None
 
     incoming_measurements = _build_measurements_from_text(inbound_text)
-    if not incoming_measurements:
+    if not _should_route_to_monitoring(inbound_text=inbound_text, incoming_measurements=incoming_measurements):
+        logger.info(
+            'line_monitoring_skip_not_measurement_message',
+            line_user_id=str(getattr(session, 'line_user_id', '') or ''),
+            session_id=str(getattr(session, 'id', '') or ''),
+            message_preview=str(inbound_text or '')[:120],
+        )
         return False, None
 
     recorded_at = datetime.now()
-    record_type = _resolve_monitoring_record_type(recorded_at)
+    if _is_correction_message(inbound_text):
+        correction_handled, correction_reply = _apply_monitoring_correction(
+            db=db,
+            patient=patient,
+            inbound_text=inbound_text,
+            recorded_at=recorded_at,
+        )
+        logger.info(
+            'line_monitoring_correction_result',
+            line_user_id=str(getattr(session, 'line_user_id', '') or ''),
+            session_id=str(getattr(session, 'id', '') or ''),
+            handled=bool(correction_handled),
+            has_reply=bool(str(correction_reply or '').strip()),
+        )
+        return correction_handled, correction_reply
+
+    if not incoming_measurements:
+        return False, None
+
+    logger.info(
+        'line_monitoring_measurement_detected',
+        line_user_id=str(getattr(session, 'line_user_id', '') or ''),
+        session_id=str(getattr(session, 'id', '') or ''),
+        detected_fields=sorted(incoming_measurements.keys()),
+    )
+
+    record_type = _resolve_record_type_from_text(text=inbound_text, now=recorded_at)
     record_date = recorded_at.date().isoformat()
     existing_draft = await _load_monitoring_draft(session=session, record_date=record_date, record_type=record_type)
     draft_measurements = existing_draft.get('measurements') if isinstance(existing_draft, dict) else {}
@@ -415,6 +740,13 @@ async def _try_handle_monitoring_report_message(*, db: Session, session: LineCha
     )
     missing_fields = _list_missing_measurements(patient=patient, measurements=merged_measurements)
     if missing_fields:
+        logger.info(
+            'line_monitoring_partial_measurement_saved',
+            line_user_id=str(getattr(session, 'line_user_id', '') or ''),
+            session_id=str(getattr(session, 'id', '') or ''),
+            missing_fields=missing_fields,
+            merged_fields=sorted(merged_measurements.keys()),
+        )
         await _save_monitoring_draft(
             session=session,
             record_date=record_date,
@@ -431,7 +763,23 @@ async def _try_handle_monitoring_report_message(*, db: Session, session: LineCha
         measurements_payload=merged_measurements,
     )
     if write_success:
+        logger.info(
+            'line_monitoring_record_persisted',
+            line_user_id=str(getattr(session, 'line_user_id', '') or ''),
+            session_id=str(getattr(session, 'id', '') or ''),
+            record_type=record_type,
+            merged_fields=sorted(merged_measurements.keys()),
+        )
         await _clear_monitoring_draft(session=session, record_date=record_date, record_type=record_type)
+    else:
+        logger.warning(
+            'line_monitoring_record_persist_failed',
+            line_user_id=str(getattr(session, 'line_user_id', '') or ''),
+            session_id=str(getattr(session, 'id', '') or ''),
+            record_type=record_type,
+            merged_fields=sorted(merged_measurements.keys()),
+            reply_preview=str(reply_text or '')[:160],
+        )
     return True, reply_text
 
 
@@ -443,7 +791,7 @@ async def _try_backfill_monitoring_record_from_agent_reply(
     assistant_text: str,
 ) -> None:
     # 目的：當訊息已進入 Agent 回覆時，補做監測資料入庫保護。
-    # 為什麼：避免 Agent 已明確回覆血壓/體重，但規則層遺漏導致未入庫。
+    # 為什麼：避免 Agent 已明確回覆血壓/心跳/體重，但規則層遺漏導致未入庫。
     patient = _find_bound_patient_for_session(db=db, session=session)
     if patient is None:
         return
@@ -521,6 +869,38 @@ async def _push_line_message(*, to_line_user_id: str, text: str) -> None:
         raise validation_error(f'LINE push 失敗: {response.status_code} {response.text[:200]}')
 
 
+async def _send_line_message_with_fallback(*, reply_token: str, line_user_id: str, text: str) -> None:
+    # 目的：優先使用 reply token，失敗時回退 push，避免 webhook 因網路問題中斷。
+    # 為什麼：LINE API 連線偶發超時時，若不降級會導致病患看不到回覆且 webhook 直接 500。
+    normalized_text = str(text or '').strip()
+    if not normalized_text:
+        return
+    normalized_reply_token = str(reply_token or '').strip()
+    normalized_line_user_id = str(line_user_id or '').strip()
+
+    if normalized_reply_token:
+        try:
+            await _reply_line_message(reply_token=normalized_reply_token, text=normalized_text)
+            return
+        except Exception as error:
+            logger.warning(
+                'line_reply_failed_fallback_to_push',
+                line_user_id=normalized_line_user_id,
+                error=str(error)[:300],
+            )
+
+    if not normalized_line_user_id:
+        return
+    try:
+        await _push_line_message(to_line_user_id=normalized_line_user_id, text=normalized_text)
+    except Exception as error:
+        logger.error(
+            'line_push_failed_after_reply_fallback',
+            line_user_id=normalized_line_user_id,
+            error=str(error)[:300],
+        )
+
+
 @router.post('/line/webhook')
 async def line_webhook(
     request: Request,
@@ -530,30 +910,34 @@ async def line_webhook(
     # 目的：統一處理 LINE webhook 事件（follow/message/unfollow）。
     # 為什麼：集中驗簽、去重與事件分派，避免重複邏輯散落在多個入口。
     raw_body = await request.body()
+    logger.warning('line_webhook_received', body_length=len(raw_body or b''), has_signature=bool(str(x_line_signature or '').strip()))
     if bool(getattr(settings, 'LINE_WEBHOOK_VERIFY_SIGNATURE', True)):
         if not _verify_line_signature(raw_body=raw_body, header_signature=x_line_signature):
+            logger.warning('line_webhook_signature_invalid', body_length=len(raw_body or b''))
             raise forbidden_error('LINE signature 驗證失敗')
 
     payload = await request.json()
     events = payload.get('events') if isinstance(payload, dict) else []
+    logger.warning('line_webhook_payload_parsed', event_count=len(events if isinstance(events, list) else []))
     processed = 0
     for event in (events if isinstance(events, list) else []):
         if not isinstance(event, dict):
             continue
         if await line_onboarding_service.should_skip_event(event=event):
+            logger.warning('line_webhook_event_skipped_by_dedup')
             continue
 
         event_type = str(event.get('type') or '').strip()
         source_obj = event.get('source') if isinstance(event.get('source'), dict) else {}
         line_user_id = str(source_obj.get('userId') or '').strip()
         reply_token = str(event.get('replyToken') or '').strip()
+        logger.info('line_webhook_event', event_type=event_type, line_user_id=line_user_id, reply_token=reply_token)
         if not line_user_id:
             continue
 
         if event_type == 'follow':
             session, follow_reply = line_onboarding_service.handle_follow_event(db=db, line_user_id=line_user_id)
-            should_send_welcome = await line_onboarding_service.should_send_follow_welcome(line_user_id=line_user_id)
-            if follow_reply and should_send_welcome:
+            if follow_reply:
                 _store_line_message(
                     db=db,
                     session=session,
@@ -566,26 +950,27 @@ async def line_webhook(
                 db.add(session)
                 db.commit()
                 db.refresh(session)
-                if reply_token:
-                    await _reply_line_message(reply_token=reply_token, text=follow_reply)
-                else:
-                    await _push_line_message(to_line_user_id=line_user_id, text=follow_reply)
+                await _send_line_message_with_fallback(reply_token=reply_token, line_user_id=line_user_id, text=follow_reply)
             processed += 1
             continue
 
         if event_type == 'unfollow':
+            logger.info('line_unfollow_event', line_user_id=line_user_id)
             line_onboarding_service.handle_unfollow_event(db=db, line_user_id=line_user_id)
             processed += 1
             continue
 
         if event_type != 'message':
+            logger.info('line_webhook_event_skipped_non_message', event_type=event_type, line_user_id=line_user_id)
             continue
 
         message_obj = event.get('message') if isinstance(event.get('message'), dict) else {}
         if str(message_obj.get('type') or '').strip() != 'text':
+            logger.info('line_webhook_message_skipped_non_text', line_user_id=line_user_id, message_type=str(message_obj.get('type') or ''))
             continue
         inbound_text = str(message_obj.get('text') or '').strip()
         if not inbound_text:
+            logger.info('line_webhook_message_skipped_empty_text', line_user_id=line_user_id)
             continue
 
         session = line_onboarding_service.get_or_create_line_session(db=db, line_user_id=line_user_id)
@@ -610,6 +995,14 @@ async def line_webhook(
             session=session,
             inbound_text=inbound_text,
         )
+        logger.info(
+            'line_binding_result',
+            line_user_id=line_user_id,
+            session_id=str(getattr(session, 'id', '') or ''),
+            binding_status=str(getattr(session, 'binding_status', '') or ''),
+            binding_handled=bool(binding_handled),
+            has_binding_reply=bool(str(binding_reply or '').strip()),
+        )
         if binding_handled:
             if binding_reply:
                 _store_line_message(
@@ -624,8 +1017,13 @@ async def line_webhook(
                 db.add(session)
                 db.commit()
                 db.refresh(session)
-                if reply_token:
-                    await _reply_line_message(reply_token=reply_token, text=binding_reply)
+                await _send_line_message_with_fallback(reply_token=reply_token, line_user_id=line_user_id, text=binding_reply)
+                logger.info(
+                    'line_binding_reply_sent',
+                    line_user_id=line_user_id,
+                    session_id=str(getattr(session, 'id', '') or ''),
+                    reply_preview=str(binding_reply or '')[:160],
+                )
             processed += 1
             continue
 
@@ -633,6 +1031,13 @@ async def line_webhook(
             db=db,
             session=session,
             inbound_text=inbound_text,
+        )
+        logger.info(
+            'line_monitoring_route_result',
+            line_user_id=line_user_id,
+            session_id=str(getattr(session, 'id', '') or ''),
+            monitoring_handled=bool(monitoring_handled),
+            has_monitoring_reply=bool(str(monitoring_reply or '').strip()),
         )
         if monitoring_handled:
             if monitoring_reply:
@@ -648,18 +1053,52 @@ async def line_webhook(
                 db.add(session)
                 db.commit()
                 db.refresh(session)
-                if reply_token:
-                    await _reply_line_message(reply_token=reply_token, text=monitoring_reply)
-                else:
-                    await _push_line_message(to_line_user_id=line_user_id, text=monitoring_reply)
+                await _send_line_message_with_fallback(reply_token=reply_token, line_user_id=line_user_id, text=monitoring_reply)
+                logger.info(
+                    'line_monitoring_reply_sent',
+                    line_user_id=line_user_id,
+                    session_id=str(getattr(session, 'id', '') or ''),
+                    reply_preview=str(monitoring_reply or '')[:160],
+                )
             processed += 1
             continue
 
         if str(session.mode or 'bot') == 'human':
+            logger.info(
+                'line_message_skipped_human_mode',
+                line_user_id=line_user_id,
+                session_id=str(getattr(session, 'id', '') or ''),
+                mode=str(session.mode or ''),
+            )
             processed += 1
             continue
 
-        assistant_text = _run_agent_reply(db=db, session=session, user_message=inbound_text)
+        if not _allow_message_by_laya_scope(session=session, inbound_text=inbound_text):
+            _store_line_message(
+                db=db,
+                session=session,
+                direction='outbound',
+                sender_type='system',
+                content=LAYA_SCOPE_REJECT_PROMPT,
+            )
+            _sync_message_to_conversation(db=db, session=session, role='assistant', content=LAYA_SCOPE_REJECT_PROMPT)
+            session.last_outbound_at = datetime.now()
+            db.add(session)
+            db.commit()
+            db.refresh(session)
+            await _send_line_message_with_fallback(reply_token=reply_token, line_user_id=line_user_id, text=LAYA_SCOPE_REJECT_PROMPT)
+            logger.info(
+                'line_scope_rejected',
+                line_user_id=line_user_id,
+                session_id=str(getattr(session, 'id', '') or ''),
+                message_preview=str(inbound_text or '')[:120],
+            )
+            processed += 1
+            continue
+
+        assistant_text = _build_graphrag_reply(db=db, session=session, user_message=inbound_text)
+        if not assistant_text:
+            assistant_text = _run_agent_reply(db=db, session=session, user_message=inbound_text)
         if assistant_text:
             await _try_backfill_monitoring_record_from_agent_reply(
                 db=db,
@@ -680,8 +1119,20 @@ async def line_webhook(
             db.add(session)
             db.commit()
             db.refresh(session)
-            if reply_token:
-                await _reply_line_message(reply_token=reply_token, text=assistant_text)
+            await _send_line_message_with_fallback(reply_token=reply_token, line_user_id=line_user_id, text=assistant_text)
+            logger.info(
+                'line_agent_reply_sent',
+                line_user_id=line_user_id,
+                session_id=str(getattr(session, 'id', '') or ''),
+                reply_preview=str(assistant_text or '')[:160],
+            )
+        else:
+            logger.warning(
+                'line_agent_reply_empty',
+                line_user_id=line_user_id,
+                session_id=str(getattr(session, 'id', '') or ''),
+                message_preview=str(inbound_text or '')[:120],
+            )
         processed += 1
 
     return {'ok': True, 'processed': processed}

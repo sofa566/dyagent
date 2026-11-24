@@ -1,0 +1,107 @@
+{
+  "node_labels": [
+    {
+      "label": "Food",
+      "cypher_schema": "id, name, category, potassium_mg, phosphorus_mg, sodium_mg, protein_g, risk_level, note",
+      "ingest_description": "具體食物或食材（例如：香蕉、雞胸肉、嫩豆腐）"
+    },
+    {
+      "label": "Nutrient",
+      "cypher_schema": "id, name, unit, hd_recommend, pd_recommend, importance, description",
+      "ingest_description": "營養素（鉀、磷、鈉、蛋白質、水分、熱量）"
+    },
+    {
+      "label": "Dietary_Rule",
+      "cypher_schema": "id, title, content, applicable_to, priority, source",
+      "ingest_description": "明確的飲食原則或限制（例如：限鉀原則、蛋白質足夠原則、楊桃絕對禁止）"
+    },
+    {
+      "label": "Cooking_Method",
+      "cypher_schema": "id, name, steps, reduces, note",
+      "ingest_description": "具體烹調方法（例如：川燙去鉀法、浸泡法）"
+    },
+    {
+      "label": "Dialysis_Type",
+      "cypher_schema": "id, name, protein_recommend, fluid_formula, special_note",
+      "ingest_description": "只能是「血液透析」或「腹膜透析」"
+    },
+    {
+      "label": "FAQ",
+      "cypher_schema": "id, question, short_answer, detailed_answer, tags",
+      "ingest_description": "常見問答形式的知識"
+    },
+    {
+      "label": "Symptom",
+      "cypher_schema": "id, name, description, possible_causes",
+      "ingest_description": "臨床症狀（例如：食慾不振、心悸、四肢無力、廔管沒有震動）"
+    },
+    {
+      "label": "RedFlag",
+      "cypher_schema": "id, name, description, urgency, trigger_symptoms",
+      "ingest_description": "需要立即就醫的危急警訊"
+    },
+    {
+      "label": "ActionAdvice",
+      "cypher_schema": "id, title, content, type, can_do_at_home",
+      "ingest_description": "具體可執行的處置或保健建議（例如：改善食慾的方法、口渴緩解技巧）"
+    }
+  ],
+  "relation_types": [
+    {
+      "type": "CONTAINS",
+      "cypher_pattern": "(:Food)-[:CONTAINS {amount_mg|amount_g}]->(:Nutrient)"
+    },
+    {
+      "type": "RESTRICTED_BY",
+      "cypher_pattern": "(:Food)-[:RESTRICTED_BY]->(:Dietary_Rule)"
+    },
+    {
+      "type": "ALLOWED_BY",
+      "cypher_pattern": "(:Food)-[:ALLOWED_BY]->(:Dietary_Rule)"
+    },
+    {
+      "type": "APPLIES",
+      "cypher_pattern": "(:Food)-[:APPLIES]->(:Cooking_Method)"
+    },
+    {
+      "type": "SUBSTITUTES",
+      "cypher_pattern": "(:Food)-[:SUBSTITUTES {reason}]->(:Food)"
+    },
+    {
+      "type": "CAN_CAUSE",
+      "cypher_pattern": "(:Food)-[:CAN_CAUSE]->(:Symptom)"
+    },
+    {
+      "type": "REDUCES",
+      "cypher_pattern": "(:Cooking_Method)-[:REDUCES {reduction_rate}]->(:Nutrient)"
+    },
+    {
+      "type": "HAS_RULE",
+      "cypher_pattern": "(:Dialysis_Type)-[:HAS_RULE]->(:Dietary_Rule)"
+    },
+    {
+      "type": "RELATED_TO",
+      "cypher_pattern": "(:FAQ)-[:RELATED_TO]->(:Food | :Dietary_Rule | :Symptom | :ActionAdvice)"
+    },
+    {
+      "type": "SUGGESTS",
+      "cypher_pattern": "(:FAQ)-[:SUGGESTS]->(:ActionAdvice)"
+    },
+    {
+      "type": "MAY_ESCALATE_TO",
+      "cypher_pattern": "(:Symptom)-[:MAY_ESCALATE_TO]->(:RedFlag)"
+    },
+    {
+      "type": "REQUIRES",
+      "cypher_pattern": "(:RedFlag)-[:REQUIRES]->(:ActionAdvice)"
+    },
+    {
+      "type": "BASED_ON",
+      "cypher_pattern": "(:ActionAdvice)-[:BASED_ON]->(:Dietary_Rule)"
+    },
+    {
+      "type": "INCLUDES",
+      "cypher_pattern": "(:ActionAdvice)-[:INCLUDES]->(:Cooking_Method)"
+    }
+  ]
+}

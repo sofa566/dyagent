@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 from src.api.routes import scheduler_tasks
 from src.models.renal_care import ScheduledTask, ScheduledTaskRun, ScheduledTaskTemplate
+from src.services.scheduler_task_service import scheduler_task_service
 
 
 def _ensure_scheduler_tables(db):
@@ -342,3 +343,31 @@ def test_scheduler_task_health_education_rotate_allows_missing_content_id(client
     payload = task_item.get('payload') or {}
     assert str(payload.get('dispatch_mode') or '') == 'rotate'
     assert payload.get('content_id') is None
+
+
+def test_scheduler_seed_keeps_existing_system_task_user_changes(db):
+    # 目的：驗證啟動 seed 不會覆寫既有 system 任務。
+    # 為什麼：system 任務建立後應保留使用者自行調整，避免重啟回寫造成營運困擾。
+    _ensure_scheduler_tables(db)
+    existing_task = ScheduledTask(
+        name='LINE-晚間提醒',
+        description='使用者自訂說明',
+        cron_expression='15 19 * * *',
+        timezone='Asia/Taipei',
+        task_type='renal_reminder_dispatch',
+        template_id=None,
+        payload={'window': 'EVENING', 'force': True},
+        enabled=False,
+        source='system',
+    )
+    db.add(existing_task)
+    db.commit()
+
+    scheduler_task_service.ensure_default_renal_reminder_tasks(db=db)
+
+    refreshed_task = db.query(ScheduledTask).filter(ScheduledTask.id == existing_task.id).first()
+    assert refreshed_task is not None
+    assert refreshed_task.description == '使用者自訂說明'
+    assert refreshed_task.cron_expression == '15 19 * * *'
+    assert refreshed_task.payload == {'window': 'EVENING', 'force': True}
+    assert refreshed_task.enabled is False

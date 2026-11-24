@@ -233,8 +233,8 @@ class SchedulerTaskService:
 
     def _ensure_default_templates(self, *, db: Session) -> None:
         defaults = [
-            {'template_key': 'line.morning.reminder', 'name': 'LINE 早晨提醒', 'description': '提醒腎友回報早晨血壓與體重', 'executor_type': 'renal_reminder_dispatch', 'payload_schema': {'required': ['window']}, 'default_payload': {'window': 'MORNING', 'force': False}, 'enabled': True},
-            {'template_key': 'line.evening.reminder', 'name': 'LINE 晚間提醒', 'description': '提醒腎友回報晚間血壓與體重', 'executor_type': 'renal_reminder_dispatch', 'payload_schema': {'required': ['window']}, 'default_payload': {'window': 'EVENING', 'force': False}, 'enabled': True},
+            {'template_key': 'line.morning.reminder', 'name': 'LINE 早晨提醒', 'description': '提醒腎友回報早晨血壓、心跳與體重', 'executor_type': 'renal_reminder_dispatch', 'payload_schema': {'required': ['window']}, 'default_payload': {'window': 'MORNING', 'force': False}, 'enabled': True},
+            {'template_key': 'line.evening.reminder', 'name': 'LINE 晚間提醒', 'description': '提醒腎友回報晚間血壓、心跳與體重', 'executor_type': 'renal_reminder_dispatch', 'payload_schema': {'required': ['window']}, 'default_payload': {'window': 'EVENING', 'force': False}, 'enabled': True},
             {'template_key': 'line.monitoring.backfill', 'name': 'LINE 監測補寫', 'description': '回補最近監測紀錄', 'executor_type': 'monitoring_backfill', 'payload_schema': {'required': ['lookback_days']}, 'default_payload': {'lookback_days': 2}, 'enabled': True},
         ]
         for payload in defaults:
@@ -251,33 +251,25 @@ class SchedulerTaskService:
             db.add(row)
 
     def _upsert_system_task(self, *, db: Session, payload: dict) -> None:
+        # 目的：建立缺少的 system 任務，不覆蓋既有任務內容。
+        # 為什麼：system 任務建立後即交由使用者維護，重啟 seed 不應覆寫使用者調整。
         row = db.query(ScheduledTask).filter(ScheduledTask.name == payload['name']).first()
+        if row is not None:
+            return
         template_row = None
         if payload.get('template_key'):
             template_row = db.query(ScheduledTaskTemplate).filter(ScheduledTaskTemplate.template_key == payload['template_key']).first()
-        if row is None:
-            row = ScheduledTask(
-                name=payload['name'],
-                description=payload['description'],
-                cron_expression=payload['cron_expression'],
-                timezone=payload['timezone'],
-                task_type=payload['task_type'],
-                template_id=str(template_row.id) if template_row else None,
-                payload=payload['payload'],
-                enabled=payload['enabled'],
-                source=DEFAULT_TASK_SOURCE_SYSTEM,
-            )
-            db.add(row)
-            return
-        if str(row.source or '') != DEFAULT_TASK_SOURCE_SYSTEM:
-            return
-        row.description = payload['description']
-        row.cron_expression = payload['cron_expression']
-        row.timezone = payload['timezone']
-        row.task_type = payload['task_type']
-        row.template_id = str(template_row.id) if template_row else None
-        row.payload = payload['payload']
-        row.enabled = payload['enabled']
+        row = ScheduledTask(
+            name=payload['name'],
+            description=payload['description'],
+            cron_expression=payload['cron_expression'],
+            timezone=payload['timezone'],
+            task_type=payload['task_type'],
+            template_id=str(template_row.id) if template_row else None,
+            payload=payload['payload'],
+            enabled=payload['enabled'],
+            source=DEFAULT_TASK_SOURCE_SYSTEM,
+        )
         db.add(row)
 
     async def _execute_task(self, *, db: Session, task: ScheduledTask, run_row: ScheduledTaskRun) -> dict:

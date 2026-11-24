@@ -156,6 +156,7 @@ def _ensure_renal_companion_agent(db):
             '1) 先判斷時段：早晨（MORNING）或晚間（EVENING）。若使用者未說明，先詢問目前要回報早晨或晚間。\n'
             '2) 收集必填欄位：\n'
             '   - 血壓：收縮壓/舒張壓（例如 128/76）\n'
+            '   - 心跳（次/分，例如 72）\n'
             '   - 體重（kg）\n'
             '3) 若病患為糖尿病（is_diabetic=true），必須再收集血糖（blood_glucose_mg_dl）。\n'
             '4) 若欄位缺漏，逐一補問，不可跳過；補齊後再確認一次。\n'
@@ -167,7 +168,7 @@ def _ensure_renal_companion_agent(db):
             '【輸出格式建議】\n'
             '- 優先用條列或逐步提問，避免一次丟太多問題。\n'
             '- 若收到數值，先重述確認，再進入下一題。\n'
-            '- 若資料格式不清楚，請求重新輸入範例（例如：血壓 128/76、體重 63.4、血糖 142）。'
+            '- 若資料格式不清楚，請求重新輸入範例（例如：血壓 128/76、心跳 72、體重 63.4、血糖 142）。'
         )
 
         existing = db.query(Agent).filter(Agent.name == configured_agent_name).first()

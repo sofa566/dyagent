@@ -37,8 +37,8 @@ async def list_renals(
     )
     normalized_field = str(search_field or 'name').strip().lower()
     normalized_keyword = str(keyword or '').strip()
-    if normalized_field not in {'name', 'tel_no', 'id_card'}:
-        raise validation_error('search_field 僅支援 name/tel_no/id_card')
+    if normalized_field not in {'name', 'diagnosis', 'tel_no', 'id_card'}:
+        raise validation_error('search_field 僅支援 name/diagnosis/tel_no/id_card')
 
     query = db.query(RenalPatient)
     if not include_disabled:
@@ -47,6 +47,8 @@ async def list_renals(
         like_keyword = f'%{normalized_keyword}%'
         if normalized_field == 'name':
             query = query.filter(RenalPatient.display_name.like(like_keyword))
+        elif normalized_field == 'diagnosis':
+            query = query.filter(RenalPatient.diagnosis.like(like_keyword))
         elif normalized_field == 'tel_no':
             query = query.filter(RenalPatient.tel_no.like(like_keyword))
         else:
@@ -64,6 +66,7 @@ async def list_renals(
                 'med_history': str(row.med_history or ''),
                 'diagnosis': str(row.diagnosis or ''),
                 'primary_nurse_id': str(row.primary_nurse_id or ''),
+                'is_diabetic': bool(getattr(row, 'is_diabetic', False)),
                 'line_user_id': str(row.line_user_id or ''),
                 'enabled': bool(row.enabled),
             }
@@ -102,6 +105,7 @@ async def create_renal(
         med_history=str((payload or {}).get('med_history') or '').strip() or None,
         diagnosis=str((payload or {}).get('diagnosis') or '').strip() or None,
         primary_nurse_id=str((payload or {}).get('primary_nurse_id') or '').strip() or None,
+        is_diabetic=bool((payload or {}).get('is_diabetic', False)),
         line_user_id=str((payload or {}).get('line_user_id') or '').strip() or None,
         enabled=bool((payload or {}).get('enabled', True)),
     )
@@ -141,6 +145,8 @@ async def update_renal(
         row.diagnosis = str((payload or {}).get('diagnosis') or '').strip() or None
     if 'primary_nurse_id' in (payload or {}):
         row.primary_nurse_id = str((payload or {}).get('primary_nurse_id') or '').strip() or None
+    if 'is_diabetic' in (payload or {}):
+        row.is_diabetic = bool((payload or {}).get('is_diabetic'))
     if 'line_user_id' in (payload or {}):
         row.line_user_id = str((payload or {}).get('line_user_id') or '').strip() or None
     if 'enabled' in (payload or {}):

@@ -44,6 +44,7 @@ from src.services.chat_attachment_service import chat_attachment_service
 from src.services.chat_router import ChatRouter
 from src.services.cost_usage_service import cost_usage_service
 from src.services.embedding_service import embedding_service
+from src.services.graphrag import renal_graphrag_service
 from src.services.llm_client import LLMClient
 from src.services.memory_service import memory_service
 from src.services.qdrant_service import qdrant_service
@@ -170,6 +171,23 @@ def _build_agent_execute_permission_keys(*, agent: Agent) -> set[str]:
     if agent_name:
         keys.add(f'entity.agent.{agent_name}.execute')
     return keys
+
+
+def _is_renal_graphrag_agent(*, agent: Agent) -> bool:
+    # 目的：判斷指定代理是否應走腎友 GraphRAG pipeline。
+    # 為什麼：Phase 3 僅在腎友代理路徑切換，避免影響其他一般聊天代理。
+    configured_agent_id = str(getattr(settings, 'LINE_RENAL_COMPANION_AGENT_ID', '') or '').strip()
+    if configured_agent_id and str(getattr(agent, 'id', '') or '') == configured_agent_id:
+        return True
+
+    configured_name = str(getattr(settings, 'LINE_RENAL_COMPANION_AGENT_NAME', '') or '').strip()
+    if configured_name and str(getattr(agent, 'name', '') or '').strip() == configured_name:
+        return True
+
+    model_config = getattr(agent, 'model_config', None)
+    if isinstance(model_config, dict) and bool(model_config.get('enable_renal_graphrag')):
+        return True
+    return False
 
 
 def _resolve_user_private_agent_access_set(*, db: Session, current_user: User) -> set[str]:
@@ -2825,6 +2843,25 @@ async def chat_stream(
         stored_content = persist_message if persist_message is not None else message
         user_message = Message(conversation_id=conversation.id, role='user', content=stored_content)
         _save_message_with_touch_fallback(db=db, conversation=conversation, message_obj=user_message)
+
+    if _is_renal_graphrag_agent(agent=agent):
+        # 目的：在腎友代理下優先走 GraphRAG + Guardrails 回答。
+        # 為什麼：符合 Phase 3 路由要求，並保留非腎友代理的原本流程。
+        answer_result = renal_graphrag_service.answer_question(
+            db=db,
+            user_query=str(message or '').strip(),
+            patient_id=None,
+            line_user_id=None,
+        )
+        renal_answer_text = str(answer_result.answer_text or '').strip() or '目前無法取得完整圖譜證據，請稍後再試。'
+        assistant_message = Message(conversation_id=conversation.id, role='assistant', content=renal_answer_text)
+        _save_message_with_touch_fallback(db=db, conversation=conversation, message_obj=assistant_message)
+
+        async def _gen_renal_graphrag_stream():
+            yield f"data: {{\"type\":\"text\",\"delta\":{_json.dumps(renal_answer_text, ensure_ascii=False)} }}\n\n"
+            yield f"data: {{\"type\":\"done\",\"conversation_id\":{_json.dumps(str(conversation.id))} }}\n\n"
+
+        return StreamingResponse(_gen_renal_graphrag_stream(), media_type='text/event-stream')
 
     router = ChatRouter()
     router.set_execution_context(

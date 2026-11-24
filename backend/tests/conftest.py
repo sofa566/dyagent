@@ -6,6 +6,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.api.main import app
+from src.core.config import settings
 from src.core.database import Base, get_db
 from src.middleware.auth import create_access_token, get_password_hash
 from src.models import Agent, User, Workspace
@@ -30,6 +31,14 @@ def db():
     finally:
         db.close()
         Base.metadata.drop_all(bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def test_environment_overrides(monkeypatch):
+    # 目的：統一測試環境的關鍵設定，避免受本機 .env 差異影響。
+    # 為什麼：health_education 與 line scope gate 行為依環境值不同，若不固定會造成測試結果漂移。
+    monkeypatch.setattr(settings, 'HEALTH_EDUCATION_TRUSTED_ONLY_MODE', False)
+    monkeypatch.setattr(settings, 'LINE_LAYA_BASE_URL', '')
 
 
 @pytest.fixture(scope='function')
