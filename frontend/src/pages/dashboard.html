@@ -18,6 +18,10 @@
     .section-title { margin: 10px 0 6px; }
     .service-ok { color: #15803d; font-weight: 600; }
     .service-down { color: #b91c1c; font-weight: 600; }
+    .runtime-log-lines { display: grid; grid-template-columns: max-content minmax(0, 1fr); margin-top: 12px; }
+    #runtime-logs-output { max-height: min(60vh, 40rem); overflow-y: auto; scrollbar-gutter: stable; }
+    .runtime-log-line-number { background: #000; color: #fff; padding: 0 0.75em; text-align: right; }
+    .runtime-log-line-text { padding-left: 0.75em; white-space: pre-wrap; overflow-wrap: anywhere; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 0.86rem; }
     .table-wrap { overflow-x: auto; }
     table.metrics { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
@@ -29,12 +33,17 @@
     table.logs th { color: var(--text-secondary); font-weight: 600; }
     .audit-filters { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
     .cost-filters { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+    .logs-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 32px; }
+    .logs-filter-field { display: flex; align-items: center; gap: 8px; }
+    .logs-filter-field label { margin-bottom: 0; white-space: nowrap; }
+    .logs-filters input { width: 7rem; }
     .audit-filters label { margin-bottom: 0; font-weight: 500; color: var(--text-primary); }
     .cost-filters label { margin-bottom: 0; font-weight: 500; color: var(--text-primary); }
     .audit-filters select,
     .cost-filters select,
     .cost-filters input,
-    #level-filter {
+    .logs-filters select,
+    .logs-filters input {
       padding: 0.75rem;
       border: 1px solid var(--border-color);
       border-radius: var(--radius);
@@ -48,7 +57,8 @@
     .audit-filters select:focus,
     .cost-filters select:focus,
     .cost-filters input:focus,
-    #level-filter:focus {
+    .logs-filters select:focus,
+    .logs-filters input:focus {
       outline: none;
       border-color: var(--primary-color);
     }
@@ -85,6 +95,7 @@
       <div class="tab-bar" id="dashboard-tab-bar">
         <button id="tab-monitor" class="tab-btn active" type="button">系統監控儀表板</button>
         <button id="tab-logs" class="tab-btn" type="button">系統日誌</button>
+        <button id="tab-runtime-logs" class="tab-btn" type="button" hidden>執行日誌</button>
       </div>
 
       <section id="monitor-panel" class="tab-panel active">
@@ -175,18 +186,45 @@
 
       <section id="logs-panel" class="tab-panel">
         <div class="card">
-          <div class="form-group">
-            <label for="level-filter">日誌級別：</label>
-            <select id="level-filter">
-              <option value="">全部</option>
-              <option value="debug">Debug</option>
-              <option value="info">Info</option>
-              <option value="warning">Warning</option>
-              <option value="error">Error</option>
-            </select>
+          <div class="logs-filters">
+            <div class="logs-filter-field">
+              <label for="level-filter">日誌級別：</label>
+              <select id="level-filter">
+                <option value="">全部</option>
+                <option value="debug">Debug</option>
+                <option value="info">Info</option>
+                <option value="warning">Warning</option>
+                <option value="error">Error</option>
+              </select>
+            </div>
+            <div class="logs-filter-field">
+              <label for="logs-limit">顯示筆數：</label>
+              <input id="logs-limit" type="number" min="1" value="100" required>
+            </div>
           </div>
         </div>
-        <div id="logs-list" class="card"><p>載入中...</p></div>
+        <div id="logs-list" class="card" aria-live="polite"><p>尚未載入</p></div>
+      </section>
+      <section id="runtime-logs-panel" class="tab-panel">
+        <div class="card">
+          <div class="logs-filters">
+            <div class="logs-filter-field">
+              <label for="runtime-level-filter">日誌級別：</label>
+              <select id="runtime-level-filter">
+                <option value="">全部</option>
+                <option value="debug">Debug</option>
+                <option value="info">Info</option>
+                <option value="warning">Warning</option>
+                <option value="error">Error</option>
+              </select>
+            </div>
+            <div class="logs-filter-field">
+              <label for="runtime-logs-limit">顯示筆數：</label>
+              <input id="runtime-logs-limit" type="number" min="1" max="1000" value="100" required>
+            </div>
+          </div>
+        </div>
+        <div id="runtime-logs-output" class="card mono" role="region" aria-label="執行日誌內容" tabindex="0" aria-live="polite">尚未載入</div>
       </section>
     </main>
   </div>
@@ -197,25 +235,74 @@
       window.location.href = '/pages/login.html';
     }
 
-    let logsLoaded = false;
+    let latestLogsRequest = 0;
+    let latestRuntimeLogsRequest = 0;
     let hasMonitorPermission = false;
     let hasLogsPermission = false;
     let hasLoadedToolAudits = false;
     let latestToolPolicyOverview = null;
     let hasLoadedCostGovernance = false;
+    const FRONTEND_HEALTH_INTERVAL_MS = 15000;
+    const FRONTEND_HEALTH_TIMEOUT_MS = 3000;
+    const SERVICE_STATUS_LABELS = {
+      ok: ['可用', 'service-ok'],
+      down: ['異常', 'service-down'],
+      unknown: ['未確認', ''],
+    };
+    const SERVICE_LABELS = [
+      ['database', 'PostgreSQL'],
+      ['redis', 'Redis'],
+      ['qdrant', 'Qdrant'],
+      ['neo4j', 'Neo4j'],
+      ['laya_serve', 'laya-serve'],
+      ['celery_worker', 'Celery Worker'],
+      ['celery_beat', 'Celery Beat'],
+      ['backend', 'Backend'],
+      ['frontend', 'Frontend'],
+    ];
+    let backendServiceStatuses = {};
+    let frontendServiceStatus = 'unknown';
 
     function setActiveTab(tabName) {
       document.getElementById('tab-monitor').classList.toggle('active', tabName === 'monitor');
       document.getElementById('tab-logs').classList.toggle('active', tabName === 'logs');
+      document.getElementById('tab-runtime-logs').classList.toggle('active', tabName === 'runtime-logs');
       document.getElementById('monitor-panel').classList.toggle('active', tabName === 'monitor');
       document.getElementById('logs-panel').classList.toggle('active', tabName === 'logs');
-      if (tabName === 'logs' && hasLogsPermission && !logsLoaded) {
+      document.getElementById('runtime-logs-panel').classList.toggle('active', tabName === 'runtime-logs');
+      if (tabName === 'logs' && hasLogsPermission) {
         loadLogs();
+      }
+      if (tabName === 'runtime-logs') {
+        loadRuntimeLogs();
       }
     }
 
     function mkStat(label, value) {
       return `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div></div>`;
+    }
+
+    function renderServiceStatuses() {
+      const statuses = { ...backendServiceStatuses, frontend: frontendServiceStatus };
+      document.getElementById('services').innerHTML = SERVICE_LABELS.map(([key, label]) => {
+        const status = statuses[key];
+        const [text, className] = Object.hasOwn(SERVICE_STATUS_LABELS, status)
+          ? SERVICE_STATUS_LABELS[status] : SERVICE_STATUS_LABELS.unknown;
+        return mkStat(label, `<span class="${className}">${text}</span>`);
+      }).join('');
+    }
+
+    async function refreshFrontendStatus() {
+      try {
+        const response = await fetch(window.location.pathname, {
+          cache: 'no-store', signal: AbortSignal.timeout(FRONTEND_HEALTH_TIMEOUT_MS),
+        });
+        const isDashboard = response.ok && (await response.text()).includes('id="services"');
+        frontendServiceStatus = isDashboard ? 'ok' : 'down';
+      } catch {
+        frontendServiceStatus = 'down';
+      }
+      renderServiceStatuses();
     }
 
     function toMB(v) {
@@ -224,7 +311,7 @@
     }
 
     function renderOverview(data) {
-      const services = data.services || {};
+      backendServiceStatuses = data.services || {};
       const resources = data.resources || {};
       const agents = data.agents || {};
       const users = data.users || {};
@@ -236,11 +323,7 @@
       document.getElementById('updated-at').textContent =
         data.updated_at ? new Date(data.updated_at).toLocaleString() : '更新時間未知';
 
-      document.getElementById('services').innerHTML = [
-        mkStat('Database', `<span class="${services.database === 'ok' ? 'service-ok' : 'service-down'}">${services.database || 'unknown'}</span>`),
-        mkStat('Redis', `<span class="${services.redis === 'ok' ? 'service-ok' : 'service-down'}">${services.redis || 'unknown'}</span>`),
-        mkStat('Qdrant', `<span class="${services.qdrant === 'ok' ? 'service-ok' : 'service-down'}">${services.qdrant || 'unknown'}</span>`),
-      ].join('');
+      renderServiceStatuses();
 
       const cpu = resources.cpu || {};
       const memory = resources.memory || {};
@@ -600,8 +683,13 @@
     }
 
     async function loadOverview() {
-      const data = await api.get('/admin/dashboard/overview');
-      renderOverview(data);
+      try {
+        renderOverview(await api.get('/admin/dashboard/overview'));
+      } catch (error) {
+        backendServiceStatuses = {};
+        renderServiceStatuses();
+        throw error;
+      }
     }
 
     async function loadCostGovernance() {
@@ -674,6 +762,10 @@
             if (payload && payload.type === 'overview' && payload.payload) {
               renderOverview(payload.payload);
             }
+            if (payload?.type === 'error') {
+              backendServiceStatuses = {};
+              renderServiceStatuses();
+            }
           } catch {}
         }
       }
@@ -683,24 +775,37 @@
       try {
         await connectRealtimeStream();
       } catch (e) {
+        backendServiceStatuses = {};
+        renderServiceStatuses();
         document.getElementById('updated-at').textContent = `即時串流中斷，改用輪詢：${(e && e.message) || 'unknown'}`;
         refreshWithGuard();
         setInterval(refreshWithGuard, 15000);
       }
     }
 
-    async function loadLogs(level = '') {
-      try {
-        let url = '/logs?limit=50';
-        if (level) {
-          url += `&level=${level}`;
-        }
-        const response = await api.get(url);
-        const container = document.getElementById('logs-list');
+    function buildLogQuery(level, limitInput) {
+      if (!limitInput.validity.valid) limitInput.value = limitInput.defaultValue;
+      const query = new URLSearchParams({ limit: limitInput.value });
+      if (level) query.set('level', level);
+      return query;
+    }
 
-        if (!Array.isArray(response.logs) || response.logs.length === 0) {
-          container.innerHTML = '<p>尚無日誌記錄</p>';
-          logsLoaded = true;
+    async function loadLogs() {
+      // 目的：依目前的級別與顯示筆數載入最新日誌。
+      // 為什麼：快速切換篩選時，較慢的舊回應不能覆蓋最新結果。
+      const requestId = ++latestLogsRequest;
+      const container = document.getElementById('logs-list');
+      const level = document.getElementById('level-filter').value;
+      const limitInput = document.getElementById('logs-limit');
+      const query = buildLogQuery(level, limitInput);
+      container.textContent = '載入中…';
+      try {
+        const response = await api.get(`/logs?${query}`);
+        if (requestId !== latestLogsRequest) return;
+
+        if (!Array.isArray(response?.logs)) throw new Error('日誌回應格式不正確');
+        if (response.logs.length === 0) {
+          container.textContent = level ? '沒有符合此級別的日誌記錄' : '尚無日誌記錄';
           return;
         }
 
@@ -719,24 +824,70 @@
               <tbody>
                 ${response.logs.map(log => `
                   <tr>
-                    <td>${new Date(log.timestamp).toLocaleString()}</td>
-                    <td>${log.level}</td>
-                    <td>${log.action}</td>
-                    <td>${log.resource_type || '-'}</td>
-                    <td>${log.user_id ? `${String(log.user_id).substring(0, 8)}...` : '-'}</td>
+                    <td>${log.timestamp ? escapeHtml(new Date(log.timestamp).toLocaleString()) : '-'}</td>
+                    <td>${escapeHtml(log.level || '-')}</td>
+                    <td>${escapeHtml(log.action || '-')}</td>
+                    <td>${escapeHtml(log.resource_type || '-')}</td>
+                    <td>${log.user_id ? `${escapeHtml(String(log.user_id).substring(0, 8))}...` : '-'}</td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           </div>
         `;
-        logsLoaded = true;
       } catch (e) {
-        document.getElementById('logs-list').innerHTML = `<p>載入失敗：${(e && e.message) || 'unknown'}</p>`;
+        if (requestId === latestLogsRequest) {
+          container.textContent = `載入失敗：${e?.message || '未知錯誤'}`;
+        }
+      }
+    }
+
+    function renderRuntimeLogLines(output, log) {
+      // 目的：用原始檔案行號標示每一行日誌。
+      // 為什麼：只顯示檔案尾端時，畫面順序不能拿來當作檔案行號。
+      const lines = document.createElement('div');
+      lines.className = 'runtime-log-lines';
+      log.content.split('\n').forEach((text, index) => {
+        const lineNumber = document.createElement('span');
+        lineNumber.className = 'runtime-log-line-number';
+        lineNumber.textContent = log.line_numbers?.[index] ?? log.first_line_number + index;
+        const lineText = document.createElement('span');
+        lineText.className = 'runtime-log-line-text';
+        lineText.textContent = text;
+        lines.append(lineNumber, lineText);
+      });
+      output.replaceChildren(lines);
+      output.scrollTop = output.scrollHeight;
+    }
+
+    async function loadRuntimeLogs() {
+      // 目的：更新後端執行日誌與讀取狀態。
+      // 為什麼：日誌以純文字顯示，避免將檔案內容解讀成網頁標記。
+      const output = document.getElementById('runtime-logs-output');
+      const requestId = ++latestRuntimeLogsRequest;
+      const level = document.getElementById('runtime-level-filter').value;
+      const query = buildLogQuery(level, document.getElementById('runtime-logs-limit'));
+      output.textContent = '載入中…';
+      try {
+        const log = await api.get(`/logs/runtime?${query}`);
+        if (requestId !== latestRuntimeLogsRequest) return;
+        const messages = { unconfigured: '尚未設定後端執行日誌路徑', unavailable: '無法讀取後端執行日誌' };
+        const emptyMessage = level ? '沒有符合此級別的執行日誌' : '尚無執行日誌';
+        if (log.status === 'ok' && Number.isSafeInteger(log.first_line_number)) {
+          renderRuntimeLogLines(output, log);
+        } else {
+          output.textContent = log.status === 'ok' ? (log.content || emptyMessage) : (messages[log.status] || '未知狀態');
+        }
+      } catch (error) {
+        if (requestId === latestRuntimeLogsRequest) {
+          output.textContent = `載入失敗：${error?.message || '未知錯誤'}`;
+        }
       }
     }
 
     async function initializeDashboardPage() {
+      // 目的：初始化權限允許的分頁和事件。
+      // 為什麼：監控與日誌請求彼此獨立，監控載入不能阻擋日誌操作。
       const now = new Date();
       const monthText = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       const monthInput = document.getElementById('cost-month-filter');
@@ -746,7 +897,7 @@
 
       const capabilities = await getCapabilities({ forceRefresh: true });
       hasMonitorPermission = hasAnyPermission(capabilities, ['dashboard.read']);
-      hasLogsPermission = hasAnyPermission(capabilities, ['logs.read']);
+      hasLogsPermission = hasAnyPermission(capabilities, ['logs.read', 'read_logs']);
       if (!hasMonitorPermission && !hasLogsPermission) {
         window.location.href = '/pages/chat.html';
         return;
@@ -754,6 +905,13 @@
 
       const monitorTab = document.getElementById('tab-monitor');
       const logsTab = document.getElementById('tab-logs');
+      const runtimeLogsTab = document.getElementById('tab-runtime-logs');
+      if (capabilities.roles?.includes('admin') && hasAnyPermission(capabilities, ['logs.read'])) {
+        runtimeLogsTab.hidden = false;
+        runtimeLogsTab.addEventListener('click', () => setActiveTab('runtime-logs'));
+        document.getElementById('runtime-level-filter').addEventListener('change', loadRuntimeLogs);
+        document.getElementById('runtime-logs-limit').addEventListener('change', loadRuntimeLogs);
+      }
 
       if (!hasMonitorPermission) {
         monitorTab.style.display = 'none';
@@ -795,8 +953,9 @@
           if (!hasLoadedToolAudits) return;
           await loadToolExecutionAudits();
         });
-        await refreshWithGuard();
-        runRealtimeOrFallback();
+        renderServiceStatuses();
+        refreshFrontendStatus();
+        setInterval(refreshFrontendStatus, FRONTEND_HEALTH_INTERVAL_MS);
       }
 
       if (!hasLogsPermission) {
@@ -804,12 +963,15 @@
         document.getElementById('logs-panel').classList.remove('active');
       } else {
         logsTab.addEventListener('click', () => setActiveTab('logs'));
-        document.getElementById('level-filter').addEventListener('change', (event) => {
-          loadLogs(event.target.value);
-        });
+        document.getElementById('level-filter').addEventListener('change', loadLogs);
+        document.getElementById('logs-limit').addEventListener('change', loadLogs);
       }
 
       setActiveTab(hasMonitorPermission ? 'monitor' : 'logs');
+      if (hasMonitorPermission) {
+        await refreshWithGuard();
+        runRealtimeOrFallback();
+      }
     }
 
     initializeDashboardPage();

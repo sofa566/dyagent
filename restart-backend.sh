@@ -3,7 +3,6 @@ set -euo pipefail
 
 ROOT="/hd18/23_Rasa/dyagent"
 BACKEND_DIR="$ROOT/backend"
-LOG_FILE="/tmp/dyagent-backend.log"
 
 load_env_files() {
   # 讓 api_key_ref 類型的金鑰（如 OPENAI_API_KEY_TEAM_A）可從檔案注入到程序環境
@@ -22,6 +21,11 @@ load_env_files() {
 echo "[info] restarting backend..."
 
 load_env_files
+export BACKEND_LOG_FILE="${BACKEND_LOG_FILE:-/tmp/dyagent-backend.log}"
+if [[ "$BACKEND_LOG_FILE" != /* ]]; then
+  echo "BACKEND_LOG_FILE 必須是絕對路徑" >&2
+  exit 1
+fi
 
 # 停 backend（只停後端，不動 frontend）
 pids="$(pgrep -f "$ROOT/.venv/bin/uvicorn|src.api.main:app" || true)"
@@ -48,7 +52,8 @@ fi
 echo "[info] starting backend..."
 (
   cd "$BACKEND_DIR"
-  nohup "$ROOT/.venv/bin/python" -m uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --no-use-colors --workers 2 > "$LOG_FILE" 2>&1 &
+  umask 077
+  nohup "$ROOT/.venv/bin/python" -m uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --no-use-colors --workers 2 > "$BACKEND_LOG_FILE" 2>&1 &
 )
 
 ok=0

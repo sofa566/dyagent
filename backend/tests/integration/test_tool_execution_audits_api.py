@@ -141,3 +141,13 @@ def test_dashboard_overview_includes_tool_policy_anomaly_fields(client, db, admi
     assert 'denied_delta_24h' in tool_policy
     assert 'denied_ratio_24h_vs_prev_24h' in tool_policy
     assert 'anomaly_spike_24h' in tool_policy
+
+
+def test_dashboard_overview_includes_live_service_statuses(client, admin_token):
+    response = client.get('/api/admin/dashboard/overview', headers={'Authorization': f'Bearer {admin_token}'})
+
+    assert response.status_code == 200
+    services = response.json()['services']
+    assert services['backend'] == 'ok'
+    for service in ('neo4j', 'laya_serve', 'celery_worker', 'celery_beat'):
+        assert services[service] in {'ok', 'down', 'unknown'}

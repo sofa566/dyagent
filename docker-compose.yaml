@@ -44,8 +44,7 @@ services:
       dockerfile: Dockerfile
     container_name: neo4j-dialysis-db
     environment:
-      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-change-me}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-change-me}
+      NEO4J_AUTH: neo4j/${GRAPH_RAG_NEO4J_PASSWORD:?請在 backend/.env 設定 GRAPH_RAG_NEO4J_PASSWORD}
       NEO4J_PLUGINS: '["apoc"]'
       NEO4J_apoc_export_file_enabled: true
       NEO4J_dbms_security_procedures_unrestricted: apoc.*
@@ -59,7 +58,7 @@ services:
       - ./neo4j/import:/import
       - ./neo4j/init_db:/var/lib/neo4j/init_db
     healthcheck:
-      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$$NEO4J_PASSWORD\" 'RETURN 1'"]
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#*/}\" 'RETURN 1'"]
       interval: 20s
       timeout: 10s
       retries: 5
@@ -81,8 +80,9 @@ services:
       DATABASE_URL: postgresql://user:password@postgres:5432/dyagent
       REDIS_URL: redis://redis:6379
       QDRANT_URL: http://qdrant:6333
+      DASHBOARD_LAYA_BASE_URL: http://laya-serve:7491
       GRAPH_RAG_NEO4J_URI: bolt://neo4j:7687
-      GRAPH_RAG_NEO4J_PASSWORD: ${NEO4J_PASSWORD:-change-me}
+      GRAPH_RAG_NEO4J_PASSWORD: ${GRAPH_RAG_NEO4J_PASSWORD}
       MEM0_QDRANT_HOST: qdrant
       MEM0_QDRANT_PORT: 6333
     ports:
