@@ -1,19 +1,34 @@
 :root {
-  --primary-color: #2563eb;
-  --primary-hover: #1d4ed8;
+  color-scheme: light dark;
+  --primary-color: light-dark(#2563eb, #93c5fd);
+  --primary-hover: light-dark(#1d4ed8, #1e40af);
+  --primary-action: #2563eb;
   --secondary-color: #64748b;
   --success-color: #22c55e;
   --error-color: #ef4444;
   --warning-color: #f59e0b;
-  --bg-color: #f8fafc;
-  --card-bg: #ffffff;
-  --text-primary: #1e293b;
-  --text-secondary: #64748b;
-  --border-color: #e2e8f0;
+  --bg-color: light-dark(#f8fafc, #0f172a);
+  --card-bg: light-dark(#ffffff, #182235);
+  --bg-secondary: light-dark(#f1f5f9, #202e44);
+  --text-primary: light-dark(#1e293b, #eaf0f9);
+  --text-secondary: light-dark(#475569, #b7c4d8);
+  --border-color: light-dark(#dbe3ee, #41506a);
+  --accent-bg: light-dark(#eff6ff, #22385a);
+  --accent-selected-bg: light-dark(#dbeafe, #2a4671);
+  --care-nav-text: light-dark(#476b18, #b5df79);
+  --alert-success-bg: light-dark(#dcfce7, #183a2a);
+  --alert-success-text: light-dark(#166534, #96e6b2);
+  --alert-warning-bg: light-dark(#fef3c7, #44341d);
+  --alert-warning-text: light-dark(#78350f, #ffdb93);
+  --alert-error-bg: light-dark(#fee2e2, #48272f);
+  --alert-error-text: light-dark(#991b1b, #ffb4bc);
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 4px 6px rgba(0, 0, 0, 0.1);
   --radius: 8px;
 }
+
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
 
 * {
   margin: 0;
@@ -72,6 +87,24 @@ body {
   align-items: center;
 }
 
+.theme-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.theme-toggle svg { width: 20px; height: 20px; }
+.theme-toggle:hover { background: var(--accent-bg); color: var(--primary-color); }
+.theme-toggle:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+
 .nav-menu a {
   color: var(--text-secondary);
   text-decoration: none;
@@ -88,6 +121,10 @@ body {
   font-weight: 700;
 }
 
+.nav-menu a:is(#renals-link, #renal-care-link, #reminder-schedule-link, #health-reminder-link, #scheduler-management-link, #line-center-link) {
+  color: var(--care-nav-text);
+}
+
 .nav-more {
   position: relative;
   display: inline-flex;
@@ -96,7 +133,7 @@ body {
 
 .nav-more-toggle {
   border: 1px solid var(--border-color);
-  background: #fff;
+  background: var(--card-bg);
   color: var(--text-secondary);
   border-radius: 9999px;
   padding: 0.35rem 0.75rem;
@@ -119,7 +156,7 @@ body {
 .nav-more.has-active-child .nav-more-toggle {
   color: var(--primary-color);
   border-color: var(--primary-color);
-  background: #eff6ff;
+  background: var(--accent-bg);
 }
 
 .nav-submenu {
@@ -127,7 +164,7 @@ body {
   top: calc(100% + 8px);
   right: 0;
   min-width: 180px;
-  background: #fff;
+  background: var(--card-bg);
   border: 1px solid var(--border-color);
   border-radius: 10px;
   box-shadow: var(--shadow-lg);
@@ -143,11 +180,11 @@ body {
 }
 
 .nav-submenu a:hover {
-  background: #eff6ff;
+  background: var(--accent-bg);
 }
 
 .nav-submenu a.nav-active {
-  background: #dbeafe;
+  background: var(--accent-selected-bg);
 }
 
 .nav-more.is-open .nav-more-toggle::after,
@@ -163,6 +200,8 @@ body {
 }
 
 @media (max-width: 900px) {
+  .navbar > .theme-toggle { margin-inline-start: auto; }
+  .navbar:has(> .theme-toggle) .nav-menu { order: 2; }
   .nav-user-meta {
     order: 3;
     width: 100%;
@@ -207,7 +246,7 @@ body {
 }
 
 .btn-primary {
-  background-color: var(--primary-color);
+  background-color: var(--primary-action);
   color: white;
 }
 
@@ -250,6 +289,13 @@ body {
   font-size: 1rem;
 }
 
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+select,
+textarea {
+  background-color: var(--card-bg);
+  color: var(--text-primary);
+}
+
 .form-group input:focus,
 .form-group select:focus,
 .form-group textarea:focus {
@@ -258,9 +304,9 @@ body {
 }
 
 .error-message {
-  background-color: #fef2f2;
+  background-color: var(--alert-error-bg);
   border: 1px solid var(--error-color);
-  color: var(--error-color);
+  color: var(--alert-error-text);
   padding: 0.75rem;
   border-radius: var(--radius);
   margin-bottom: 1rem;
@@ -268,9 +314,9 @@ body {
 }
 
 .success-message {
-  background-color: #f0fdf4;
+  background-color: var(--alert-success-bg);
   border: 1px solid var(--success-color);
-  color: var(--success-color);
+  color: var(--alert-success-text);
   padding: 0.75rem;
   border-radius: var(--radius);
   margin-bottom: 1rem;
@@ -333,40 +379,45 @@ th {
   font-weight: 500;
 }
 
-.badge-admin {
-  background-color: #dbeafe;
-  color: #1e40af;
+.badge-admin, .badge-info {
+  background-color: var(--accent-selected-bg);
+  color: var(--primary-color);
 }
 
-.badge-agent-admin {
-  background-color: #fef3c7;
-  color: #92400e;
+.badge-agent-admin, .badge-warning {
+  background-color: var(--alert-warning-bg);
+  color: var(--alert-warning-text);
 }
 
-.badge-user {
-  background-color: #d1fae5;
-  color: #065f46;
+.badge-user, .badge-success {
+  background-color: var(--alert-success-bg);
+  color: var(--alert-success-text);
+}
+
+.badge-neutral {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
 }
 
 /* 搜尋結果狀態 */
 .search-status-success {
-  background-color: #f0fdf4;
+  background-color: var(--alert-success-bg);
   border: 1px solid var(--success-color);
-  color: #166534;
+  color: var(--alert-success-text);
   padding: 0.75rem;
   border-radius: var(--radius);
 }
 
 .search-status-error {
-  background-color: #fef2f2;
+  background-color: var(--alert-error-bg);
   border: 1px solid var(--error-color);
-  color: var(--error-color);
+  color: var(--alert-error-text);
   padding: 0.75rem;
   border-radius: var(--radius);
 }
 
 .search-status-loading {
-  background-color: #f8fafc;
+  background-color: var(--bg-color);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   padding: 0.75rem;
