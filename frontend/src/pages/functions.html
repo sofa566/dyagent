@@ -35,8 +35,8 @@
       font-size: 12px;
       font-weight: 500;
     }
-    .badge-success { background: #dcfce7; color: #166534; }
-    .badge-secondary { background: #f1f5f9; color: #64748b; }
+    .badge-success { background: var(--alert-success-bg); color: var(--alert-success-text); }
+    .badge-secondary { background: var(--bg-secondary); color: var(--text-secondary); }
     .table-container {
       border: 1px solid var(--border-color);
       border-radius: var(--radius);
@@ -380,7 +380,7 @@
   },
   "required": ["query"]
 }'></textarea>
-              <p id="parameters-error" class="error-text" style="display:none;color:#dc2626;font-size:13px;margin-top:4px;"></p>
+        <p id="parameters-error" class="error-text" style="display:none;color:var(--alert-error-text);font-size:13px;margin-top:4px;"></p>
             </div>
 
             <div class="form-group">
@@ -390,7 +390,7 @@
   "method": "POST",
   "headers": { "Authorization": "Bearer xxx" }
 }'></textarea>
-              <p id="handler-config-error" class="error-text" style="display:none;color:#dc2626;font-size:13px;margin-top:4px;"></p>
+        <p id="handler-config-error" class="error-text" style="display:none;color:var(--alert-error-text);font-size:13px;margin-top:4px;"></p>
             </div>
 
             <div class="hint-text">
@@ -645,11 +645,11 @@
             const hasTemplate = !!(item.template || item.function_definition_template);
             let formatBadge = '';
             if (hasParams && !hasTemplate) {
-              formatBadge = `<span class="badge" style="background:#dbeafe;color:#1e40af;">OpenAI</span>`;
+        formatBadge = `<span class="badge badge-info">OpenAI</span>`;
             } else if (hasTemplate && !hasParams) {
-              formatBadge = `<span class="badge" style="background:#fef3c7;color:#92400e;">模板</span>`;
+        formatBadge = `<span class="badge badge-warning">模板</span>`;
             } else if (hasParams && hasTemplate) {
-              formatBadge = `<span class="badge" style="background:#e0e7ff;color:#3730a3;">混合</span>`;
+        formatBadge = `<span class="badge badge-secondary">混合</span>`;
             } else {
               formatBadge = `<span class="muted">-</span>`;
             }

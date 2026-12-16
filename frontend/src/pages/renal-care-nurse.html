@@ -10,14 +10,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --renal-green-700: #1f8a70;
-      --renal-green-600: #2a9d7f;
-      --renal-green-100: #e9f6f1;
-      --renal-blue-700: #1e3a5f;
+      --renal-green-700: light-dark(#1f8a70, #96e6b2);
+      --renal-green-600: light-dark(#2a9d7f, #7cddbc);
+      --renal-green-100: light-dark(#e9f6f1, #183a32);
+      --renal-blue-700: light-dark(#1e3a5f, #b7d6ff);
     }
     body {
       font-family: 'Noto Sans TC', 'Segoe UI', sans-serif;
-      background: #f4f8f7;
+      background: var(--bg-color);
       font-size: 15px;
     }
     .navbar {
@@ -137,7 +137,7 @@
       font-size: 1.105rem;
     }
     .role-switch .btn.active {
-      background: var(--renal-blue-700);
+      background: var(--primary-action);
       color: #fff;
       border-color: var(--renal-blue-700);
     }
@@ -440,13 +440,6 @@
       gap: 12px;
       margin-bottom: 12px;
     }
-    .section-header .eyebrow {
-      margin: 0 0 3px;
-      color: #0f8391;
-      font-size: 11px;
-      letter-spacing: 0.16em;
-      font-weight: 800;
-    }
     .section-header h3 {
       margin: 0;
       font-size: 30px;
@@ -540,12 +533,6 @@
       gap: 10px;
       margin-bottom: 10px;
     }
-    .session-person .avatar {
-      width: 52px;
-      height: 52px;
-      border-radius: 14px;
-      font-size: 30px;
-    }
     .session-person p { margin: 0; color: #6a8089; font-size: 14px; }
     .session-person h4 { margin: 2px 0 0; color: #13374a; font-size: 24px; letter-spacing: -0.01em; }
     .binding-chain {
@@ -636,7 +623,6 @@
       font-size: 24px;
       letter-spacing: -0.02em;
     }
-    .session-side .eyebrow { margin: 0 0 4px; color: #0f8391; font-size: 11px; letter-spacing: 0.16em; font-weight: 800; }
     .machine-box {
       margin-top: 10px;
       border: 1px solid #dbe8ec;
@@ -647,30 +633,6 @@
       color: #5b7782;
     }
     .machine-box strong { color: #134259; font-size: 21px; }
-    .summary-ring {
-      width: 152px;
-      height: 152px;
-      border-radius: 50%;
-      margin: 12px auto;
-      background: conic-gradient(#0b8b98 var(--progress), #e0ecf0 0);
-      display: grid;
-      place-items: center;
-    }
-    .summary-ring::before {
-      content: "";
-      width: 112px;
-      height: 112px;
-      border-radius: 50%;
-      background: #fff;
-      grid-area: 1 / 1;
-    }
-    .summary-ring div {
-      grid-area: 1 / 1;
-      text-align: center;
-      z-index: 1;
-    }
-    .summary-ring strong { display: block; color: #12384d; font-size: 19px; line-height: 1; }
-    .summary-ring span { color: #6a818b; font-size: 11px; }
     .summary-list {
       margin: 0;
       padding: 0;
@@ -847,16 +809,6 @@
       color: #395560;
       font-size: 14px;
     }
-    .concern-row b {
-      width: 24px;
-      height: 24px;
-      border-radius: 999px;
-      background: #d9604e;
-      color: #fff;
-      display: grid;
-      place-items: center;
-      font-size: 13px;
-    }
     .evidence-list { border-top: 1px solid #e2ebee; margin-top: 10px; padding-top: 10px; display: grid; gap: 8px; }
     .evidence-item { color: #4f6a73; font-size: 13px; }
     .ai-actions { display: flex; gap: 9px; margin-top: 12px; }
@@ -878,18 +830,6 @@
       align-items: center;
       gap: 10px;
       margin-top: 9px;
-    }
-    .education-play {
-      width: 36px;
-      height: 36px;
-      border-radius: 11px;
-      background: #efe9ff;
-      color: #6d57b6;
-      display: grid;
-      place-items: center;
-      font-size: 14px;
-      font-weight: 800;
-      flex: 0 0 auto;
     }
     .education-item strong { display: block; color: #214654; font-size: 15px; }
     .education-item span { display: block; color: #6f8590; font-size: 11px; margin-top: 1px; }
@@ -1050,7 +990,6 @@
       display: flex;
       gap: 0;
       align-items: start;
-      min-height: 760px;
     }
     .line-pane {
       min-width: 0;
@@ -1139,17 +1078,6 @@
       display: flex;
       align-items: center;
       gap: 9px;
-    }
-    .line-phone-logo {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      background: #11af8f;
-      color: #fff;
-      display: grid;
-      place-items: center;
-      font-size: 18px;
-      font-weight: 700;
     }
     .line-phone-head h4 { margin: 0; font-size: 28px; font-weight: 700; }
     .line-phone-head p { margin: 1px 0 0; font-size: 15px; color: #bddbe3; }
@@ -1560,7 +1488,6 @@
       .followup-actions { justify-self: start; }
       .line-experience-layout {
         flex-direction: column;
-        min-height: 0;
       }
       .line-pane-left,
       .line-pane-right {
@@ -1571,11 +1498,203 @@
       .line-splitter { display: none; }
       .line-right-column { margin-top: 0; }
       .line-filter-row { grid-template-columns: 1fr; }
-      .line-control-grid { grid-template-columns: 1fr; }
       .line-input-row { flex-direction: column; }
     }
     @media (max-width: 560px) {
       .renal-summary { grid-template-columns: 1fr; }
+    }
+    .line-join-btn, .qr-modal-card, .role-switch .btn, .renal-sidebar, .shift-icon,
+    .side-tab-btn, .renal-stat, .patient-card, .measure-row div, .source-chip,
+    .dialysis-patient-btn, .session-main, .session-side, .mini-stat,
+    .detail-panel, .profile-panel, .ai-panel, .edu-panel,
+    .patient-inline-select button, .education-loop-row span, .followup-card,
+    .followup-status, .line-left-panel, .line-right-panel, .line-phone,
+    .line-msg-bubble, .line-chat-footer, .line-stage-card, .line-session-chip,
+    .line-search-input, .line-session-select, .line-group-tab, .line-control-field,
+    .line-input-row textarea { background: var(--card-bg); }
+    .line-join-btn:hover, .shift-summary, .safety-note, .bed-machine-strip,
+    .uf-block, .progress-track, .binding-chain, .machine-box, .boundary-note,
+    .concern-row, .ai-actions button, .education-loop, .ai-safety-banner,
+    .followup-evidence, .followup-actions button, .line-chat-body,
+    .line-new-message-bar, .line-selection-panel, .line-demo-refresh, .line-empty,
+    .line-binding-card, .line-control-btn { background: var(--bg-secondary); }
+    .dialysis-patient-btn.active, .ai-summary-box, .followup-count-chip,
+    .dialysis-bed, .line-binding-pill { background: var(--accent-bg); color: var(--primary-color); }
+    .shift-summary strong, .safety-note strong, .bed-machine-strip strong,
+    .measure-row strong, .uf-block-top strong, .section-header h3, .dialysis-patient-btn strong,
+    .session-person h4, .mini-stat strong, .timeline-row strong, .session-side h4,
+    .machine-box strong, .summary-list strong, .profile-header h4,
+    .trend-chart-title, .profile-list strong, .education-item strong, .followup-title,
+    .followup-owner strong, .patient-card strong, .line-selection-title,
+    .line-stage-card.active { color: var(--text-primary); }
+    .qr-modal-note, .shift-summary span, .side-tab-btn, .safety-note, .renal-stat div,
+    .patient-id, .bed-machine-strip, .measure-row span, .uf-block-top span,
+    .section-header p, .dialysis-patient-btn span, .session-person p, .binding-chain,
+    .mini-stat span, .timeline-row time, .timeline-row p, .machine-box,
+    .summary-list li, .boundary-note, .legend, .profile-header p, .profile-list li,
+    .patient-inline-select button, .concern-row, .evidence-item, .ai-actions button,
+    .education-item span, .education-item p, .education-loop, .education-loop-row span,
+    .ai-safety-banner, .followup-meta, .followup-evidence, .followup-evidence b,
+    .followup-owner, .followup-status, .followup-actions button, .line-chat-time,
+    .line-chat-date-separator, .line-msg-time, .line-stage-card, .line-demo-refresh,
+    .line-session-chip, .line-group-tab, .line-empty, .line-binding-card,
+    .line-control-btn, .patient-meta, .patient-vitals { color: var(--text-secondary); }
+    .line-msg-bubble, .line-search-input, .line-session-select, .line-control-field,
+    .line-input-row textarea { color: var(--text-primary); }
+    .status-pill.red, .paired-no, .trend-warning { background: var(--alert-error-bg); color: var(--alert-error-text); }
+    .status-pill.amber, .line-msg-bubble.outbound.sender-operator, .line-binding-pill.manual { background: var(--alert-warning-bg); color: var(--alert-warning-text); }
+    .status-pill.green, .paired-yes, .tag, .line-binding-pill.bound { background: var(--alert-success-bg); color: var(--alert-success-text); }
+    .status-pill.blue, .line-msg-bubble.outbound.sender-agent, .line-msg-bubble.outbound.sender-system { background: var(--accent-bg); color: var(--primary-color); }
+    .source-chip, .traffic-emphasis,
+    .followup-card.default .followup-severity { color: var(--primary-color); }
+    .line-stage-index, .avatar { background: var(--bg-secondary); color: var(--text-primary); }
+    .followup-severity { color: var(--alert-error-text); }
+    .followup-card.medium .followup-severity { color: var(--alert-warning-text); }
+    .binding-chain .ok { color: var(--alert-success-text); }
+    #renal-summary, .overview-roster { line-break: strict; }
+    #renal-summary { gap: 8px; margin-bottom: 16px; }
+    .overview-heading { grid-column: 1 / -1; }
+    .overview-heading h3 { font-size: 1.25rem; font-weight: 600; text-wrap: balance; }
+    .overview-heading p, .overview-empty { color: var(--text-secondary); font-size: 0.875rem; }
+    #renal-summary .renal-stat { padding: 8px 12px; border-color: var(--border-color); }
+    #renal-summary .renal-stat strong { color: var(--text-primary); font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+    #renal-summary .overview-follow-up strong { color: var(--alert-error-text); }
+    .overview-roster { gap: 12px; }
+    .overview-roster .patient-card {
+      min-width: 0;
+      margin: 0;
+      padding: 12px 16px;
+      border-color: var(--border-color);
+    }
+    .overview-roster .patient-card-head {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      margin-bottom: 8px;
+    }
+    .overview-roster h4 { color: var(--text-primary); font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
+    .overview-roster .patient-id { line-height: 1.5; overflow-wrap: anywhere; }
+    .overview-roster .status-pill { background: transparent; border: 0; border-radius: 0; padding: 4px 0; font-weight: 600; }
+    .overview-roster .status-pill.blue { color: var(--text-secondary); }
+    .overview-roster .status-pill.blue .status-dot { background: currentColor; }
+    .overview-roster .bed-machine-strip {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+      padding: 8px 0;
+      margin: 0;
+      border: 0;
+      border-block: 1px solid var(--border-color);
+      border-radius: 0;
+      background: transparent;
+    }
+    .overview-roster .bed-machine-strip strong { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .overview-roster .overview-pairing { margin-inline-start: auto; }
+    .overview-roster .measure-row { gap: 8px; margin: 8px 0; }
+    .overview-roster .measure-row div, .overview-roster .uf-block { padding: 0; border: 0; background: transparent; }
+    .overview-roster .measure-row strong, .overview-roster .uf-block-top strong {
+      font-size: 1rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+    .overview-roster small { color: var(--text-secondary); font-weight: 400; }
+    .overview-roster .uf-block { margin: 0; }
+    .overview-roster .uf-block-top { flex-wrap: wrap; }
+    .overview-roster .progress-track { height: 6px; margin-top: 4px; border-radius: 4px; }
+    .overview-roster .progress-fill { border-radius: 4px; background: var(--renal-green-700); }
+    .overview-tags { margin-top: 8px; color: var(--text-secondary); font-size: 0.8125rem; overflow-wrap: anywhere; }
+    @media (max-width: 560px) {
+      #renal-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .overview-roster .overview-pairing { margin-inline-start: 0; }
+    }
+    .care-detail-tab { line-break: strict; }
+    .care-detail-tab .section-header { align-items: baseline; flex-wrap: wrap; margin-bottom: 16px; }
+    .care-detail-tab .section-header h3 { font-size: clamp(1.25rem, 2.5vw, 1.5rem); font-weight: 600; text-wrap: balance; }
+    .care-detail-tab :is(.session-main, .session-side, .detail-panel, .profile-panel, .ai-panel, .edu-panel, .followup-card, .line-left-panel, .line-right-panel) {
+      min-width: 0;
+      padding: 16px;
+      border-color: var(--border-color);
+      border-radius: 12px;
+    }
+    .care-detail-tab :is(.source-chip, .followup-count-chip, .followup-status) {
+      background: transparent;
+      color: var(--text-secondary);
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      font-size: 0.8125rem;
+      font-weight: 400;
+    }
+    .care-detail-tab :is(.session-side h4, .trend-chart-title, .profile-header h4, .edu-panel h4, .line-selection-title) {
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: 0;
+    }
+    .care-detail-tab :is(.mini-stat, .machine-box, .binding-chain, .boundary-note, .ai-safety-banner, .education-loop, .followup-evidence) {
+      border-color: var(--border-color);
+      border-radius: 8px;
+    }
+    .care-detail-tab .mini-stat strong { font-variant-numeric: tabular-nums; letter-spacing: 0; }
+    .care-detail-tab .dialysis-patient-btn.active { border-color: var(--primary-color); box-shadow: none; }
+    .care-detail-tab .session-person { grid-template-columns: minmax(0, 1fr) auto; }
+    .care-detail-tab .timeline-row { column-gap: 8px; }
+    .care-detail-tab .timeline-row time { font-variant-numeric: tabular-nums; font-size: 0.75rem; }
+    .care-detail-tab .timeline-caption { margin: 12px 0 8px; font-size: 0.8125rem; color: var(--text-secondary); }
+    .care-detail-tab .session-side .uf-block { margin: 12px 0; background: transparent; border: 0; padding: 0; }
+    .care-detail-tab .session-side .progress-fill { background: var(--renal-green-700); }
+    .care-detail-tab .trend-chart-box { border-block: 1px solid var(--border-color); height: 304px; }
+    .care-detail-tab .trend-warning {
+      padding: 8px 0 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--text-secondary);
+    }
+    .care-detail-tab .ai-summary-box { background: var(--bg-secondary); color: var(--text-primary); border-color: var(--border-color); border-radius: 8px; }
+    .care-detail-tab .concern-row { background: transparent; border: 0; border-bottom: 1px solid var(--border-color); border-radius: 0; padding: 8px 0; }
+    .care-detail-tab .education-item { padding: 12px 0; border: 0; border-bottom: 1px solid var(--border-color); border-radius: 0; }
+    .care-detail-tab .education-loop-row span { border: 0; border-radius: 0; padding: 0; background: transparent; font-size: 0.75rem; }
+    .care-detail-tab .followup-card.default::before { display: none; }
+    .care-detail-tab :is(.followup-meta, .followup-evidence, .followup-evidence b, .followup-owner) { font-size: 0.8125rem; }
+    .care-detail-tab .followup-title { overflow-wrap: anywhere; }
+    .care-detail-tab .line-chat-body { min-height: 0; height: calc(clamp(200px, 34vh, 440px) + 64px); max-height: none; padding: 12px; }
+    .care-detail-tab .line-chat-date-separator { color: var(--text-primary); background: var(--card-bg); border-color: var(--border-color); }
+    .care-detail-tab .line-chat-body:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+    .care-detail-tab .line-msg-bubble.inbound { background: var(--card-bg); color: var(--text-primary); border: 1px solid var(--border-color); box-shadow: none; }
+    .care-detail-tab .line-phone-head { padding: 12px 16px; }
+    .care-detail-tab .line-phone-head h4 { font-size: 1.125rem; font-weight: 600; }
+    .care-detail-tab .line-phone-head p, .care-detail-tab .line-binding-nav-btn { font-size: 0.8125rem; }
+    .line-phone-tools { padding: 8px 12px 12px; border-top: 1px solid var(--border-color); }
+    .line-phone-tools :is(.line-control-grid, .line-binding-card, .line-input-row) { margin-top: 8px; }
+    .line-phone-tools .line-control-grid {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+      margin-top: 0;
+    }
+    .line-control-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+    .line-phone-tools :is(.line-control-field, .line-control-btn, .line-binding-card, .line-binding-pill, .line-send-btn) {
+      font-size: 0.8125rem;
+    }
+    .line-phone-tools :is(.line-control-field, .line-control-btn) { min-width: 0; min-height: 36px; padding: 4px 8px; }
+    .line-phone-tools .line-binding-card { padding: 8px; border-color: var(--border-color); }
+    .line-binding-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; margin: 0; }
+    .line-binding-details > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px; }
+    .line-binding-details dt { white-space: nowrap; }
+    .line-binding-details dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+    .line-phone-tools .line-input-row textarea { min-width: 0; min-height: 44px; font-size: 1rem; }
+    .line-phone-tools .line-send-btn { min-height: 36px; }
+    .care-detail-tab .line-stage-card { border-color: var(--border-color); border-radius: 8px; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 8px 12px; }
+    .care-detail-tab .line-stage-card.active { border-color: var(--primary-color); box-shadow: none; }
+    .care-detail-tab .line-stage-index { width: 24px; height: 24px; font-size: 0.8125rem; }
+    .care-detail-tab .line-stage-body strong { font-size: 0.9375rem; }
+    .care-detail-tab .line-stage-body p { font-size: 0.8125rem; color: var(--text-secondary); }
+    .care-detail-tab :is(.line-search-input, .line-session-select) { min-width: 0; font-size: 0.875rem; }
+    .care-detail-tab .line-filter-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .care-detail-tab :is(.line-group-tab, .line-session-chip) { border-radius: 8px; font-size: 0.8125rem; }
+    .care-detail-tab :is(.line-group-tab.active, .line-session-chip.active) { background: var(--accent-bg); color: var(--primary-color); border-color: var(--primary-color); }
+    .care-detail-tab button:focus-visible, .care-detail-tab :is(input, select, textarea):focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    @media (max-width: 560px) {
+      .care-detail-tab .line-filter-row { grid-template-columns: minmax(0, 1fr); }
     }
   </style>
 </head>
@@ -1756,7 +1875,7 @@
       },
       {
         step: 3,
-        title: 'Context+Evidence',
+        title: '對照紀錄與證據',
         description: '結合七日趨勢、療程事件與病患敘述，保留來源。',
       },
       {
@@ -1838,17 +1957,89 @@
     }
 
     function renderSummary() {
+      // 目的：在四人總覽呈現當班摘要。
+      // 為什麼：追蹤人數需要先被看見，其他計數保留相同的閱讀順序。
       const summary = state.summary || {};
-      summaryEl.innerHTML = [
-        { label: '病患數', value: summary.total_patients || 0 },
-        { label: '需追蹤', value: summary.need_follow_up || 0 },
-        { label: '完成療程', value: summary.completed_sessions || 0 },
-        { label: '已綁 LINE', value: state.patients.filter((item) => item.line_user_bound).length },
-      ].map((item) => `<div class="renal-stat"><div>${item.label}</div><strong>${item.value}</strong></div>`).join('');
+      const followUpCount = Number(summary.need_follow_up) || 0;
+      const stats = [
+        { label: '腎友人數', value: Number(summary.total_patients) || 0 },
+        { label: '需追蹤', value: followUpCount, className: followUpCount > 0 ? 'overview-follow-up' : '' },
+        { label: '已完成療程', value: Number(summary.completed_sessions) || 0 },
+        { label: '已綁定 LINE', value: state.patients.filter((item) => item.line_user_bound).length },
+      ];
+      summaryEl.innerHTML = `<div class="overview-heading">
+        <h3>四人總覽</h3>
+        <p>核對每位腎友的照護狀態、床機配對與最新量測</p>
+      </div>${stats.map(({ label, value, className = '' }) => `<div class="renal-stat ${className}"><div>${label}</div><strong>${value}</strong></div>`).join('')}`;
     }
 
     function getSelectedPatient() {
       return state.patients.find((patient) => String(patient.patient_id) === String(state.selectedPatientId)) || state.patients[0] || null;
+    }
+
+    function formatOverviewValue(value) {
+      return value == null || value === '' ? '—' : escapeHtml(String(value));
+    }
+
+    function formatPairingStatus(paired) {
+      if (paired === true) return '已配對';
+      if (paired === false) return '未配對';
+      return '配對未記錄';
+    }
+
+    function renderDialysisProgress(dialysis) {
+      // 目的：呈現脫水量與已記錄的療程百分比。
+      // 為什麼：沒有百分比時隱藏比例條，以免空白資料被讀成 0%。
+      const { actual_uf_l: actual, target_uf_l: target, progress_percent: rawProgress } = dialysis;
+      const fullProgressPercent = 100;
+      const progress = Number(rawProgress);
+      const hasProgress = rawProgress != null && rawProgress !== '' && Number.isFinite(progress);
+      const boundedProgress = Math.max(0, Math.min(progress, fullProgressPercent));
+      const volumes = actual == null && target == null
+        ? '未記錄'
+        : `${formatOverviewValue(actual)}／${formatOverviewValue(target)} <small>L</small>`;
+      return `<div class="uf-block">
+        <div class="uf-block-top"><span>脫水量（實際／目標）</span><strong>${volumes}</strong></div>
+        ${hasProgress ? `<div class="progress-track" role="progressbar" aria-label="脫水進度" aria-valuenow="${boundedProgress}">
+          <div class="progress-fill" style="width:${boundedProgress}%"></div>
+        </div>` : ''}
+      </div>`;
+    }
+
+    function renderOverviewPatient(patient, statusMarkup) {
+      // 目的：用固定順序排列腎友身分、床機、量測和脫水量。
+      // 為什麼：交班時能跨卡比較，且缺少的欄位不會被誤認為量測值。
+      const dialysis = patient.latest_dialysis || {};
+      const monitoring = patient.latest_monitoring || {};
+      const ageValue = String(patient.age ?? '').trim();
+      const age = ageValue ? ` · ${formatOverviewValue(ageValue)} 歲` : '';
+      const hasWeight = dialysis.pre_weight_kg != null || patient.dry_weight_kg != null;
+      const weight = hasWeight
+        ? `${formatOverviewValue(dialysis.pre_weight_kg)}／${formatOverviewValue(patient.dry_weight_kg)} <small>kg</small>`
+        : '未記錄';
+      const bloodPressure = monitoring.bp ? `${formatOverviewValue(monitoring.bp)} <small>mmHg</small>` : '未記錄';
+      const tags = Array.isArray(patient.tags) ? patient.tags.map(escapeHtml).filter(Boolean) : [];
+      return `<article class="patient-card">
+        <div class="patient-card-head">
+          <div>
+            <h4>${formatOverviewValue(patient.name)}</h4>
+            <p class="patient-id">${formatOverviewValue(patient.patient_id)}${age}</p>
+            <div class="patient-meta">${escapeHtml(patient.diagnosis || '診斷未記錄')}</div>
+          </div>
+          ${statusMarkup}
+        </div>
+        <div class="bed-machine-strip">
+          <span>床號 <strong>${formatOverviewValue(dialysis.bed_no)}</strong></span>
+          <span>機號 <strong>${formatOverviewValue(dialysis.machine_no)}</strong></span>
+          <span class="overview-pairing">${formatPairingStatus(dialysis.paired)}</span>
+        </div>
+        <div class="measure-row">
+          <div><span>洗前體重／乾體重</span><strong>${weight}</strong></div>
+          <div><span>最新血壓</span><strong>${bloodPressure}</strong></div>
+        </div>
+        ${renderDialysisProgress(dialysis)}
+        ${tags.length ? `<p class="overview-tags">標籤：${tags.join('、')}</p>` : ''}
+      </article>`;
     }
 
     function formatDateLabel(rawValue) {
@@ -2507,6 +2698,7 @@
     function renderContent() {
       // 目的：依當前分頁與 API 資料渲染護理師工作台內容。
       // 為什麼：把欄位轉換與版面組裝集中管理，確保顯示語意與醫護流程一致。
+      contentEl.classList.toggle('care-detail-tab', state.tab !== 'overview');
       if (!canAccessTab(state.tab)) {
         contentEl.innerHTML = '<p>你目前沒有此分頁權限，請聯絡管理員開通。</p>';
         return;
@@ -2547,11 +2739,10 @@
         contentEl.innerHTML = `
           <div class="section-header">
             <div>
-              <p class="eyebrow">LINE EXPERIENCE</p>
-              <h3>AI 關懷對話與衛教</h3>
-              <p>病患可用自己的話說明不舒服；Agent 追問、整理、確認，再提供院方核准的個人化衛教。</p>
+              <h3>LINE 照護對話</h3>
+              <p>查看腎友訊息、綁定狀態與對話流程</p>
             </div>
-            <button class="line-demo-refresh" type="button" data-line-refresh="1">重新展示</button>
+            <button class="line-demo-refresh" type="button" data-line-refresh="1">更新對話</button>
           </div>
           <div class="line-experience-layout" id="line-experience-layout">
             <section class="line-pane line-pane-left" id="line-pane-left" style="flex-basis:${state.linePaneLeftPercent}%;">
@@ -2559,18 +2750,16 @@
                 <section class="line-phone">
               <header class="line-phone-head">
                 <div class="line-phone-brand">
-                  <div class="line-phone-logo">❤</div>
                   <div>
                     <h4>腎友照護小幫手</h4>
-                    <p>${selectedLineSession ? `${escapeHtml(getLineSessionDisplayName(selectedLineSession))}・${selectedLineSession.mode || 'bot'} 模式` : '洗腎 Agent・LINE TOOL'}</p>
+                    <p>${selectedLineSession ? `${escapeHtml(getLineSessionDisplayName(selectedLineSession))} · ${selectedLineSession.mode === 'human' ? '人工接手' : '自動回覆'}` : '尚未選取對話'}</p>
                   </div>
                 </div>
                 <div class="line-phone-head-actions">
-                  <button type="button" class="line-binding-nav-btn" data-open-renals="1">綁定</button>
-                  <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2 4.1 2 2 0 0 1 4 2h3a2 2 0 0 1 2 1.7c.1 1 .3 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.2a2 2 0 0 1 2.1-.5c.9.4 1.9.6 2.9.7A2 2 0 0 1 22 16.9z"></path></svg>
+                  <button type="button" class="line-binding-nav-btn" data-open-renals="1">腎友管理</button>
                 </div>
               </header>
-              <div class="line-chat-body">
+              <div class="line-chat-body" role="region" aria-label="LINE 訊息紀錄" tabindex="0">
                 ${state.lineLoading ? '<div class="line-empty">LINE 對話載入中...</div>' : ''}
                 ${(!state.lineLoading && !state.lineSessions.length) ? '<div class="line-empty">目前沒有 LINE 對話。可先用 LINE 傳送一則訊息觸發會話建立。</div>' : ''}
                 ${buildLineChatBodyHtml(selectedLineSession)}
@@ -2578,30 +2767,38 @@
               <div id="line-new-message-bar" class="line-new-message-bar ${state.lineUnreadCount > 0 ? 'show' : ''}">
                 <button type="button" class="line-new-message-btn" data-line-scroll-latest="1">有 <span id="line-new-message-count">${state.lineUnreadCount}</span> 則新訊息</button>
               </div>
-              <div class="line-control-grid">
-                <select id="line-mode-select" class="line-control-field">
-                  <option value="bot" ${selectedLineSession && selectedLineSession.mode === 'bot' ? 'selected' : ''}>bot（自動回覆）</option>
-                  <option value="human" ${selectedLineSession && selectedLineSession.mode === 'human' ? 'selected' : ''}>human（人工接手）</option>
-                </select>
-                <button type="button" class="line-control-btn" data-line-action="mode">儲存模式</button>
-                <select id="line-agent-select" class="line-control-field">
-                  ${state.lineAgents.map((agent) => `<option value="${agent.id}" ${selectedLineSession && String(selectedLineSession.assigned_agent_id || '') === String(agent.id) ? 'selected' : ''}>${escapeHtml(agent.name || '')}</option>`).join('') || '<option value="">無可用 Agent</option>'}
-                </select>
-                <button type="button" class="line-control-btn" data-line-action="agent">指派 Agent</button>
-              </div>
-              <div class="line-binding-card">
-                <div class="line-binding-head">
-                  <strong>綁定狀態</strong>
-                  <span class="line-binding-pill ${bindingStatusClass}">${bindingStatusLabel}</span>
+              <div class="line-phone-tools">
+                <div class="line-control-grid">
+                  <div class="line-control-pair">
+                    <select id="line-mode-select" class="line-control-field" aria-label="回覆模式">
+                      <option value="bot" ${selectedLineSession && selectedLineSession.mode === 'bot' ? 'selected' : ''}>自動回覆</option>
+                      <option value="human" ${selectedLineSession && selectedLineSession.mode === 'human' ? 'selected' : ''}>人工接手</option>
+                    </select>
+                    <button type="button" class="line-control-btn" data-line-action="mode">儲存模式</button>
+                  </div>
+                  <div class="line-control-pair">
+                    <select id="line-agent-select" class="line-control-field" aria-label="照護代理">
+                      ${state.lineAgents.map((agent) => `<option value="${agent.id}" ${selectedLineSession && String(selectedLineSession.assigned_agent_id || '') === String(agent.id) ? 'selected' : ''}>${escapeHtml(agent.name || '')}</option>`).join('') || '<option value="">無可用 Agent</option>'}
+                    </select>
+                    <button type="button" class="line-control-btn" data-line-action="agent">指派代理</button>
+                  </div>
                 </div>
-                <div>對話對象：${selectedLineSession ? escapeHtml(getLineSessionDisplayName(selectedLineSession)) : '-'}</div>
-                <div>姓名：${selectedLineSession ? (selectedLineSession.binding_name || '待填寫') : '-'}</div>
-                <div>手機：${selectedLineSession ? (selectedLineSession.binding_phone || '待填寫') : '-'}</div>
-                <div>腎友檔：${selectedBoundPatient.bound ? `${selectedBoundPatient.patient_id}｜${selectedBoundPatient.name}` : '尚未綁定'}</div>
-              </div>
-              <div class="line-input-row">
-                <textarea id="line-send-input" placeholder="輸入要送給此 LINE 使用者的訊息"></textarea>
-                <button type="button" class="line-send-btn" data-line-action="send">開始輸入</button>
+                <div class="line-binding-card">
+                  <div class="line-binding-head">
+                    <strong>綁定狀態</strong>
+                    <span class="line-binding-pill ${bindingStatusClass}">${bindingStatusLabel}</span>
+                  </div>
+                  <dl class="line-binding-details">
+                    <div><dt>對話對象</dt><dd>${selectedLineSession ? escapeHtml(getLineSessionDisplayName(selectedLineSession)) : '—'}</dd></div>
+                    <div><dt>姓名</dt><dd>${selectedLineSession ? escapeHtml(selectedLineSession.binding_name || '待填寫') : '—'}</dd></div>
+                    <div><dt>手機</dt><dd>${selectedLineSession ? escapeHtml(selectedLineSession.binding_phone || '待填寫') : '—'}</dd></div>
+                    <div><dt>腎友檔</dt><dd>${selectedBoundPatient.bound ? escapeHtml(`${selectedBoundPatient.patient_id}｜${selectedBoundPatient.name}`) : '尚未綁定'}</dd></div>
+                  </dl>
+                </div>
+                <div class="line-input-row">
+                  <textarea id="line-send-input" rows="1" aria-label="LINE 訊息" placeholder="輸入訊息"></textarea>
+                  <button type="button" class="line-send-btn" data-line-action="send">開始輸入</button>
+                </div>
               </div>
                 </section>
               </div>
@@ -2613,11 +2810,11 @@
                   <section class="line-selection-panel">
                 <h4 class="line-selection-title">選取腎友對話</h4>
                 <div class="line-group-tabs">
-                  ${lineStatusTabs.map((item) => `<button type="button" class="line-group-tab ${state.lineStatusGroup === item.key ? 'active' : ''}" data-line-group="${item.key}">${item.label}</button>`).join('')}
+                  ${lineStatusTabs.map((item) => `<button type="button" class="line-group-tab ${state.lineStatusGroup === item.key ? 'active' : ''}" aria-pressed="${state.lineStatusGroup === item.key}" data-line-group="${item.key}">${item.label}</button>`).join('')}
                 </div>
                 <div class="line-filter-row">
-                  <input id="line-session-search" class="line-search-input" type="text" value="${escapeHtml(state.lineSearchQuery)}" placeholder="搜尋姓名 / line id / 手機末四碼" data-line-search="1">
-                  <select id="line-session-select" class="line-session-select" data-line-select="1">
+                  <input id="line-session-search" class="line-search-input" type="text" value="${escapeHtml(state.lineSearchQuery).replaceAll('"', '&quot;')}" aria-label="搜尋姓名、LINE ID 或手機末四碼" placeholder="姓名／LINE ID／手機末四碼" data-line-search="1">
+                  <select id="line-session-select" class="line-session-select" aria-label="腎友對話" data-line-select="1">
                     ${filteredLineSessions.map((session) => `<option value="${session.id}" ${selectedLineSession && String(selectedLineSession.id) === String(session.id) ? 'selected' : ''}>${escapeHtml(getLineSessionDisplayName(session))}｜${getBindingStatusLabel(session.binding_status)}</option>`).join('') || '<option value="">無符合會話</option>'}
                   </select>
                 </div>
@@ -2625,7 +2822,7 @@
                   ${filteredLineSessions.slice(0, 8).map((session) => `<button type="button" class="line-session-chip ${String(session.id) === String((selectedLineSession || {}).id) ? 'active' : ''}" data-line-session-id="${session.id}">${escapeHtml(getLineSessionDisplayName(session))}・${getBindingStatusLabel(session.binding_status)}</button>`).join('')}
                 </div>
                   </section>
-                  <section class="line-stage-panel">
+                  <section class="line-stage-panel" aria-label="對話流程">
                 ${lineStageDefinitions.map((row) => `
                   <article class="line-stage-card ${state.lineExperienceStage === row.step ? 'active' : ''}" data-line-stage-card="${row.step}">
                     <div class="line-stage-index">${row.step}</div>
@@ -2656,15 +2853,13 @@
           contentEl.innerHTML = '<p>目前沒有異常追蹤案件。</p>';
           return;
         }
-        const nurseId = (rows[0] && rows[0].assigned_nurse_id) || 'N001';
         contentEl.innerHTML = `
           <div class="section-header">
             <div>
-              <p class="eyebrow">FOLLOW-UP CASES</p>
               <h3>異常事件追蹤</h3>
-              <p>只顯示事件、證據、負責人與處理進度；不得由 AI 自動結案。</p>
+              <p>查閱事件證據、負責人與處理進度。案件由照護人員確認，不由 AI 結案。</p>
             </div>
-            <span class="followup-count-chip">主護 ${nurseId}・${rows.length} 件</span>
+            <span class="followup-count-chip">顯示 ${rows.length} 件</span>
           </div>
           <div class="followup-board">
             ${rows.map((item) => {
@@ -2711,7 +2906,6 @@
         const selectedDialysis = (selectedPatient && selectedPatient.latest_dialysis) || {};
         const selectedMonitoring = (selectedPatient && selectedPatient.latest_monitoring) || {};
         const selectedStatus = (selectedPatient && selectedPatient.status) || {};
-        const progressPercent = Math.max(0, Math.min(Number(selectedDialysis.progress_percent || 0), 100));
         const toneClass = getToneClass(selectedStatus);
         const timelineRows = [
           {
@@ -2748,9 +2942,8 @@
         contentEl.innerHTML = `
           <div class="section-header">
             <div>
-              <p class="eyebrow">DIALYSIS SESSION</p>
               <h3>今日透析療程</h3>
-              <p>洗前、透析中與洗後資料維持在同一條時間線；所有處置均記錄實際執行人。</p>
+              <p>查看床機配對、量測與脫水紀錄</p>
             </div>
             <span class="source-chip">資料來源：模擬機構 API</span>
           </div>
@@ -2767,9 +2960,8 @@
           <div class="dialysis-layout">
             <section class="session-main">
               <div class="session-person">
-                <div class="avatar">${String(selectedPatient.name || '?').slice(-1)}</div>
                 <div>
-                  <p>${selectedPatient.patient_id}・${selectedPatient.age || '-'}歲・家屬接送</p>
+                  <p>${selectedPatient.patient_id} · ${selectedPatient.age || '—'} 歲</p>
                   <h4>${selectedPatient.name || '-'}</h4>
                 </div>
                 ${renderStatusPill(selectedStatus)}
@@ -2780,7 +2972,7 @@
                 <span>床號 ${selectedDialysis.bed_no || '-'}</span>
                 <span>></span>
                 <span>機號 ${selectedDialysis.machine_no || '-'}</span>
-                <span class="ok">${selectedDialysis.paired ? 'Session 已驗證' : 'Session 待驗證'}</span>
+                <span class="${selectedDialysis.paired ? 'ok' : ''}">${formatPairingStatus(selectedDialysis.paired)}</span>
               </div>
               <div class="session-measures">
                 <div class="mini-stat"><span>洗前體重</span><strong>${selectedDialysis.pre_weight_kg ?? '-'} kg</strong></div>
@@ -2788,16 +2980,16 @@
                 <div class="mini-stat"><span>最新血壓</span><strong>${selectedMonitoring.bp || '-'} </strong></div>
                 <div class="mini-stat"><span>洗後體重</span><strong>${selectedDialysis.post_weight_kg ?? '-'} kg</strong></div>
               </div>
+              <p class="timeline-caption">示意時間線：時間與處置步驟不是正式療程紀錄</p>
               <div class="session-timeline">
                 ${timelineRows.map((row) => `<div class="timeline-row"><time>${row.time}</time><i class="timeline-dot ${row.tone}"></i><div><strong>${row.title}</strong><p>${row.detail}</p></div></div>`).join('')}
               </div>
             </section>
 
             <aside class="session-side">
-              <p class="eyebrow">SESSION SUMMARY</p>
-              <h4>療程完成摘要</h4>
+              <h4>療程摘要</h4>
               <div class="machine-box">機器資料來源<br><strong>${selectedDialysis.machine_no || '-'}</strong><br>最後資料 ${selectedDialysis.machine_time || '-'}</div>
-              <div class="summary-ring" style="--progress: ${progressPercent * 3.6}deg;"><div><strong>${progressPercent}%</strong><span>脫水完成</span></div></div>
+              ${renderDialysisProgress(selectedDialysis)}
               <ul class="summary-list">
                 <li><span>床號／機號</span><strong>${selectedDialysis.bed_no || '-'} / ${selectedDialysis.machine_no || '-'}</strong></li>
                 <li><span>參考乾體重</span><strong>${selectedPatient.dry_weight_kg ?? '-'} kg</strong></li>
@@ -2828,9 +3020,8 @@
         contentEl.innerHTML = `
           <div class="section-header">
             <div>
-              <p class="eyebrow">PATIENT TREND</p>
-              <h3 class="trend-main-title">${(selectedPatient || {}).name || '-'}的七日趨勢</h3>
-              <p>整合近七日量測，快速辨識體重與血壓偏移，再回到今日療程做處置確認。</p>
+              <h3 class="trend-main-title">${escapeHtml(selectedPatient.name || '腎友')}的七日趨勢</h3>
+              <p>比較近七日的體重與收縮壓量測</p>
             </div>
             <div class="patient-inline-select">
               ${state.patients.map((patient) => `<button class="${String(patient.patient_id) === String((selectedPatient || {}).patient_id) ? 'active' : ''}" data-select-patient="${patient.patient_id}">${patient.name}</button>`).join('')}
@@ -2841,9 +3032,9 @@
               <div class="detail-head">
                 <span class="trend-chart-title">體重與收縮壓</span>
               </div>
-              <div class="patient-meta">最近量測：${selectedMonitoring.recorded_at ? new Date(selectedMonitoring.recorded_at).toLocaleString('zh-TW', { hour12: false }) : '-'} ｜ 血壓 ${selectedMonitoring.bp || '-'} ｜ 體重 ${selectedMonitoring.weight_kg ?? '-'} kg</div>
+              <div class="patient-meta">最近量測：${selectedMonitoring.recorded_at ? new Date(selectedMonitoring.recorded_at).toLocaleString('zh-TW', { hour12: false }) : '時間未記錄'}｜血壓 ${escapeHtml(selectedMonitoring.bp || '未記錄')}｜體重 ${selectedMonitoring.weight_kg == null ? '未記錄' : `${escapeHtml(String(selectedMonitoring.weight_kg))} kg`}</div>
               <div class="trend-chart-box"><div id="trend-chart" class="trend-chart-canvas"></div></div>
-              <div class="trend-warning">${renderStatusPill(selectedStatus)} 近況：${selectedStatus.reason || '近 7 日波動較大，建議持續追蹤'}${symptomNames.length ? `；通報症狀：${symptomNames.join('、')}` : ''}</div>
+              <div class="trend-warning">${renderStatusPill(selectedStatus)}　近況：${escapeHtml(selectedStatus.reason || '未記錄')}${symptomNames.length ? `；通報症狀：${symptomNames.map(escapeHtml).join('、')}` : ''}</div>
             </section>
             <aside class="profile-panel">
               <div class="profile-header">
@@ -2856,10 +3047,10 @@
               <ul class="profile-list">
                 <li><span>床號／洗腎機</span><strong>${selectedDialysis.bed_no || '-'}／${selectedDialysis.machine_no || '-'}</strong></li>
                 <li><span>主護理師</span><strong>${(selectedPatient || {}).primary_nurse_id || '-'}</strong></li>
-                <li><span>透析班別</span><strong>一三五 07:00–11:00</strong></li>
-                <li><span>參考乾體重</span><strong>63 kg</strong></li>
-                <li><span>交通方式</span><strong class="traffic-emphasis">家屬接送</strong></li>
-                <li><span>個別規則</span><strong>RULE-P001-v1</strong></li>
+                <li><span>透析班別（示意）</span><strong>一三五 07:00–11:00</strong></li>
+                <li><span>參考乾體重</span><strong>${selectedPatient.dry_weight_kg == null ? '未記錄' : `${escapeHtml(String(selectedPatient.dry_weight_kg))} kg`}</strong></li>
+                <li><span>交通方式（示意）</span><strong>家屬接送</strong></li>
+                <li><span>個別規則（示意）</span><strong>RULE-P001-v1</strong></li>
               </ul>
               <button class="primary-btn" type="button" data-tab-jump="alerts"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.3 3.7L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0z"></path></svg>查看追蹤案件</button>
             </aside>
@@ -2890,9 +3081,8 @@
         contentEl.innerHTML = `
           <div class="section-header">
             <div>
-              <p class="eyebrow">AI CARE COPILOT</p>
               <h3>AI 智慧照護</h3>
-              <p>只提供追蹤整理與衛教建議，醫療處置仍由現場醫護判斷與確認。</p>
+              <p>彙整量測、追蹤案件與衛教素材。醫療處置仍由現場醫護確認。</p>
             </div>
             <div class="patient-inline-select">
               ${state.patients.map((patient) => `<button class="${String(patient.patient_id) === String((selectedPatient || {}).patient_id) ? 'active' : ''}" data-select-patient="${patient.patient_id}">${patient.name}</button>`).join('')}
@@ -2904,9 +3094,9 @@
                 <strong>${(selectedPatient || {}).patient_id || '-'}｜${(selectedPatient || {}).name || '-'}</strong>
                 ${renderStatusPill(selectedStatus)}
               </div>
-              <div class="ai-summary-box">${selectedStatus.reason || '目前無重大異常事件，建議維持常規監測。'}</div>
+              <div class="ai-summary-box">${escapeHtml(selectedStatus.reason || '目前沒有照護摘要')}</div>
               <div class="patient-vitals">重點標籤：${tags.length ? tags.join('、') : '無'}</div>
-              <div class="concern-list">${concernRows.map((row, index) => `<div class="concern-row"><b>${index + 1}</b><span>${row}</span></div>`).join('')}</div>
+              <div class="concern-list">${concernRows.map((row) => `<div class="concern-row"><span>${escapeHtml(row)}</span></div>`).join('')}</div>
               <div class="evidence-list">
                 <div class="evidence-item">最新症狀：${symptomNames.length ? symptomNames.join('、') : '無主訴症狀'}</div>
                 <div class="evidence-item">透析狀態：${selectedDialysis.status || '-'}，脫水 ${selectedDialysis.actual_uf_l ?? '-'} / ${selectedDialysis.target_uf_l ?? '-'} L</div>
@@ -2918,28 +3108,25 @@
               </div>
             </section>
             <aside class="edu-panel">
-              <p class="eyebrow">HEALTH EDUCATION</p>
-              <h4>建議衛教素材</h4>
+              <h4>衛教素材示例</h4>
               <div class="education-item">
-                <div class="education-play">▶</div>
                 <div>
                   <strong>透析當日體重管理</strong>
                   <span>影片 2:18</span>
-                  <p>說明乾體重差值與脫水量追蹤方式，降低透析中不適。</p>
+                  <p>說明乾體重差值與脫水量追蹤方式</p>
                 </div>
                 <button type="button">傳送</button>
               </div>
               <div class="education-item">
-                <div class="education-play">▶</div>
                 <div>
                   <strong>低鹽飲食快速清單</strong>
                   <span>圖卡 6 張</span>
-                  <p>針對高血壓與水腫風險，提供可立即執行的替代選項。</p>
+                  <p>整理低鹽飲食的常見替代選項</p>
                 </div>
                 <button type="button">傳送</button>
               </div>
               <div class="education-loop">
-                已讀回饋循環
+                發送後追蹤（示意）
                 <div class="education-loop-row"><span>發送紀錄</span><span>48h 已讀率</span><span>下次追蹤提醒</span></div>
               </div>
               <div class="ai-safety-banner">安全邊界：AI 不產生處方、劑量與醫囑，只提供資料摘要、風險排序與衛教素材推薦。</div>
@@ -2953,55 +3140,14 @@
         return;
       }
       if (!state.patients.length) {
-        contentEl.innerHTML = '<p>目前沒有病患資料。</p>';
+        contentEl.innerHTML = '<p class="overview-empty">目前沒有可顯示的腎友資料</p>';
         return;
       }
-      contentEl.innerHTML = `<div class="patient-grid">${state.patients.map((patient) => {
-        const dialysis = patient.latest_dialysis || {};
-        const monitoring = patient.latest_monitoring || {};
-        const preWeight = dialysis.pre_weight_kg ?? '-';
-        const dryWeight = patient.dry_weight_kg ?? '-';
-        const actualUf = dialysis.actual_uf_l ?? '-';
-        const targetUf = dialysis.target_uf_l ?? '-';
-        const progress = Math.max(0, Math.min(Number(dialysis.progress_percent || 0), 100));
-        const tags = Array.isArray(patient.tags) ? patient.tags : [];
-        return `
-          <article class="patient-card">
-            <div class="patient-card-head">
-              <div class="avatar">${String(patient.name || '?').slice(-1)}</div>
-              <div>
-                <p class="patient-id">${patient.patient_id}・${patient.age || '-'}歲</p>
-                <strong>${patient.name || '-'}</strong>
-                <div class="patient-meta">${patient.diagnosis || '未設定診斷'}</div>
-              </div>
-              ${renderStatusPill(patient.status)}
-            </div>
-            <div class="bed-machine-strip">
-              <span>床號 <strong>${dialysis.bed_no || '-'}</strong></span>
-              <span>機號 <strong>${dialysis.machine_no || '-'}</strong></span>
-              <em class="${dialysis.paired ? 'paired-yes' : 'paired-no'}">${dialysis.paired ? '已配對' : '未配對'}</em>
-            </div>
-            <div class="measure-row">
-              <div>
-                <span>洗前體重／乾體重</span>
-                <strong>${preWeight}／${dryWeight}<small> kg</small></strong>
-              </div>
-              <div>
-                <span>最新血壓</span>
-                <strong>${monitoring.bp || '-'}<small> mmHg</small></strong>
-              </div>
-            </div>
-            <div class="uf-block">
-              <div class="uf-block-top">
-                <span>脫水進度</span>
-                <strong>${actualUf}／${targetUf} L</strong>
-              </div>
-              <div class="progress-track"><div class="progress-fill" style="width:${progress}%;"></div></div>
-            </div>
-            <div class="tag-row">${(tags.length ? tags : ['無']).map((tag) => `<span class="tag">${tag}</span>`).join('')}</div>
-          </article>
-        `;
-      }).join('')}</div>`;
+      const cards = state.patients.map((patient) => {
+        const status = { ...patient.status, label: escapeHtml(patient.status?.label || '狀態未記錄') };
+        return renderOverviewPatient(patient, renderStatusPill(status));
+      });
+      contentEl.innerHTML = `<div class="patient-grid overview-roster">${cards.join('')}</div>`;
     }
 
     menuEl.addEventListener('click', (event) => {

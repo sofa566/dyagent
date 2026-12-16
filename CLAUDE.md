@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # 啟動 Docker 服務（PostgreSQL、Redis、Qdrant）
-docker compose up -d
+docker compose --env-file backend/.env up -d
 
 # 執行資料庫遷移
 cd backend && alembic upgrade head

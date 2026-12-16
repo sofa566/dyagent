@@ -3,7 +3,7 @@
 ## 1. 端點清單
 
 1. `POST /api/health-education/contents`
-2. `POST /api/health-education/contents/import-candidates`
+2. `POST /api/health-education/contents/import-from-mcp`
 3. `POST /api/health-education/contents/import-from-agent`
 4. `GET /api/health-education/source-policy`
 5. `GET /api/health-education/contents?status=draft&limit=50`
@@ -13,38 +13,9 @@
 9. `POST /api/health-education/contents/{content_id}/schedule`
 10. `GET /api/health-education/contents/{content_id}/logs?limit=100`
 
-## 2.1 批次匯入候選（Agent）
+## 2.1 新增候選文章
 
-Request:
-
-```json
-{
-  "agent_name": "腎友衛教搜尋",
-  "items": [
-    {
-      "title": "透析飲食重點：如何控制鉀離子",
-      "source_name": "udnhealth-hd",
-      "source_url": "https://udnhealth-hd.com/HD",
-      "summary": "整理透析病友在高鉀食物上的選擇原則",
-      "tags": ["飲食", "透析", "鉀離子"]
-    }
-  ]
-}
-```
-
-Response 200:
-
-```json
-{
-  "ok": true,
-  "agent_name": "腎友衛教搜尋",
-  "created": 1,
-  "skipped_duplicate": 0,
-  "skipped_blocked": 0,
-  "skipped_invalid": 0,
-  "items": []
-}
-```
+已知文章網址時，使用「手動新增文章」表單呼叫 `POST /api/health-education/contents`，新增一篇待審核草稿。需搜尋新文章時，使用 `POST /api/health-education/contents/import-from-mcp`，由後端處理搜尋結果與批次匯入。系統不再提供手動貼上 JSON 陣列的匯入端點。
 
 ## 2.2 來源規則查詢
 

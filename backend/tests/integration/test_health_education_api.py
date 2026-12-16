@@ -987,16 +987,24 @@ def test_health_education_clear_rejected_contents(client, db, admin_token):
     assert (list_rejected_response.json().get('items') or []) == []
 
 
-def test_health_education_import_candidates_supports_agent_and_dedupe(client, db, admin_token):
+def test_health_education_json_import_endpoint_is_removed(client, admin_token):
+    path = '/api/health-education/contents/import-candidates'
+    response = client.post(path, headers={'Authorization': f'Bearer {admin_token}'}, json={'items': []})
+
+    assert response.status_code in {404, 405}
+    assert path not in client.get('/openapi.json').json()['paths']
+
+
+def test_health_education_import_candidates_supports_agent_and_dedupe(db, admin_user):
     # 目的：驗證可批次匯入 Agent 候選內容並自動去重。
     # 為什麼：降低人工逐筆貼入負擔，讓搜尋結果快速進入審核流程。
     _ensure_health_education_tables(db)
 
     with patch('src.services.health_education_service.health_education_service._is_source_url_accessible', return_value=True):
-        response = client.post(
-            '/api/health-education/contents/import-candidates',
-            headers={'Authorization': f'Bearer {admin_token}'},
-            json={
+        payload = health_education_module.health_education_service.import_candidate_contents(
+            db=db,
+            current_user=admin_user,
+            payload={
                 'agent_name': '腎友衛教搜尋',
                 'items': [
                     {
@@ -1016,8 +1024,6 @@ def test_health_education_import_candidates_supports_agent_and_dedupe(client, db
                 ],
             },
         )
-    assert response.status_code == 200
-    payload = response.json()
     assert int(payload.get('created') or 0) == 1
     assert int(payload.get('skipped_duplicate') or 0) == 1
     first_item = (payload.get('items') or [])[0]
@@ -1242,16 +1248,16 @@ def test_health_education_source_rule_scheme_less_url_prefix_keeps_path(client, 
     assert str(created_item.get('domain') or '') == 'https://kidneyeducation.com/Chinese'
 
 
-def test_health_education_import_candidates_skips_unreachable(client, db, admin_token):
+def test_health_education_import_candidates_skips_unreachable(db, admin_user):
     # 目的：驗證候選來源連結不可存取時會被跳過。
     # 為什麼：避免匯入後使用者點擊連結卻無法開啟。
     _ensure_health_education_tables(db)
 
     with patch('src.services.health_education_service.health_education_service._is_source_url_accessible', return_value=False):
-        response = client.post(
-            '/api/health-education/contents/import-candidates',
-            headers={'Authorization': f'Bearer {admin_token}'},
-            json={
+        payload = health_education_module.health_education_service.import_candidate_contents(
+            db=db,
+            current_user=admin_user,
+            payload={
                 'agent_name': '腎友衛教搜尋',
                 'items': [
                     {
@@ -1265,8 +1271,6 @@ def test_health_education_import_candidates_skips_unreachable(client, db, admin_
             },
         )
 
-    assert response.status_code == 200
-    payload = response.json()
     assert int(payload.get('created') or 0) == 0
     assert int(payload.get('skipped_unreachable') or 0) == 1
     skipped_items = payload.get('skipped_items') or []
@@ -1274,7 +1278,7 @@ def test_health_education_import_candidates_skips_unreachable(client, db, admin_
     assert skipped_items and str(skipped_items[0].get('reason') or '') == 'unreachable'
 
 
-def test_health_education_import_candidates_trusted_only_mode(client, db, admin_token):
+def test_health_education_import_candidates_trusted_only_mode(db, admin_user):
     # 目的：驗證白名單強制模式下，非 trusted 來源會被略過。
     # 為什麼：營運流程需可一鍵限制來源品質，避免登入牆或不穩定站點混入。
     _ensure_health_education_tables(db)
@@ -1285,10 +1289,10 @@ def test_health_education_import_candidates_trusted_only_mode(client, db, admin_
     settings.HEALTH_EDUCATION_TRUSTED_ONLY_MODE = True
     try:
         with patch('src.services.health_education_service.health_education_service._is_source_url_accessible', return_value=True):
-            response = client.post(
-                '/api/health-education/contents/import-candidates',
-                headers={'Authorization': f'Bearer {admin_token}'},
-                json={
+            payload = health_education_module.health_education_service.import_candidate_contents(
+                db=db,
+                current_user=admin_user,
+                payload={
                     'agent_name': '腎友衛教搜尋',
                     'items': [
                         {
@@ -1312,15 +1316,13 @@ def test_health_education_import_candidates_trusted_only_mode(client, db, admin_
         settings.HEALTH_EDUCATION_TRUSTED_DOMAINS = original_trusted
         settings.HEALTH_EDUCATION_TRUSTED_ONLY_MODE = original_trusted_only
 
-    assert response.status_code == 200
-    payload = response.json()
     assert int(payload.get('created') or 0) == 1
     assert int(payload.get('skipped_not_trusted') or 0) == 1
     skipped_items = payload.get('skipped_items') or []
     assert any(str(item.get('reason') or '') == 'not_trusted' for item in skipped_items)
 
 
-def test_health_education_import_candidates_trusted_only_precedes_unreachable(client, db, admin_token):
+def test_health_education_import_candidates_trusted_only_precedes_unreachable(db, admin_user):
     # 目的：驗證 trusted-only 開啟時，非 trusted 來源會先被 not_trusted 略過。
     # 為什麼：來源治理優先於可連通性檢查，避免行為被 unreachable 結果覆蓋而失真。
     _ensure_health_education_tables(db)
@@ -1331,10 +1333,10 @@ def test_health_education_import_candidates_trusted_only_precedes_unreachable(cl
     settings.HEALTH_EDUCATION_TRUSTED_ONLY_MODE = True
     try:
         with patch('src.services.health_education_service.health_education_service._is_source_url_accessible', return_value=False):
-            response = client.post(
-                '/api/health-education/contents/import-candidates',
-                headers={'Authorization': f'Bearer {admin_token}'},
-                json={
+            payload = health_education_module.health_education_service.import_candidate_contents(
+                db=db,
+                current_user=admin_user,
+                payload={
                     'agent_name': '腎友衛教搜尋',
                     'items': [
                         {
@@ -1351,8 +1353,6 @@ def test_health_education_import_candidates_trusted_only_precedes_unreachable(cl
         settings.HEALTH_EDUCATION_TRUSTED_DOMAINS = original_trusted
         settings.HEALTH_EDUCATION_TRUSTED_ONLY_MODE = original_trusted_only
 
-    assert response.status_code == 200
-    payload = response.json()
     assert int(payload.get('created') or 0) == 0
     assert int(payload.get('skipped_not_trusted') or 0) == 1
     assert int(payload.get('skipped_unreachable') or 0) == 0

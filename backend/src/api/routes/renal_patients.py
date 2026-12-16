@@ -10,6 +10,19 @@ from src.middleware.rbac import check_permission
 from src.models import RenalPatient, User
 
 router = APIRouter()
+MAX_AGE_YEARS = 130
+
+
+def _normalize_age(value: object) -> str | None:
+    age_text = '' if value is None else str(value).strip()
+    if not age_text:
+        return None
+    if not age_text.isascii() or not age_text.isdecimal() or len(age_text) > len(str(MAX_AGE_YEARS)):
+        raise validation_error(f'年齡須為 0 至 {MAX_AGE_YEARS} 的整數')
+    age = int(age_text)
+    if age > MAX_AGE_YEARS:
+        raise validation_error(f'年齡須為 0 至 {MAX_AGE_YEARS} 的整數')
+    return str(age)
 
 
 def _has_any_permission(*, current_user: User, db: Session, permission_keys: list[str]) -> bool:
@@ -61,6 +74,7 @@ async def list_renals(
             {
                 'id': str(row.patient_code),
                 'name': str(row.display_name or ''),
+                'age': str(row.age or ''),
                 'tel_no': str(row.tel_no or ''),
                 'id_card': str(row.id_card or ''),
                 'med_history': str(row.med_history or ''),
@@ -100,6 +114,7 @@ async def create_renal(
     row = RenalPatient(
         patient_code=patient_code,
         display_name=display_name,
+        age=_normalize_age((payload or {}).get('age')),
         tel_no=str((payload or {}).get('tel_no') or '').strip() or None,
         id_card=str((payload or {}).get('id_card') or '').strip() or None,
         med_history=str((payload or {}).get('med_history') or '').strip() or None,
@@ -134,6 +149,8 @@ async def update_renal(
     name_value = str((payload or {}).get('name') or row.display_name or '').strip()
     if not name_value:
         raise validation_error('name 不可為空')
+    if 'age' in (payload or {}):
+        row.age = _normalize_age(payload['age'])
     row.display_name = name_value
     if 'tel_no' in (payload or {}):
         row.tel_no = str((payload or {}).get('tel_no') or '').strip() or None

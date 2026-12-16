@@ -6,20 +6,79 @@
   <title>儀表板 - dyagent</title>
   <link rel="stylesheet" href="/styles/main.css">
   <style>
-    .tab-bar { display: inline-flex; border: 1px solid var(--border-color); border-radius: var(--radius); overflow: hidden; margin: 8px 0 14px; }
-    .tab-btn { border: none; background: #fff; color: var(--text-secondary); padding: 8px 14px; cursor: pointer; }
-    .tab-btn.active { background: var(--primary-color); color: #fff; }
+    .dashboard-shell {
+      --dashboard-surface: var(--card-bg);
+      --dashboard-ink: var(--text-primary);
+      --dashboard-muted: var(--text-secondary);
+      --dashboard-border: var(--border-color);
+      --dashboard-subtle: var(--bg-secondary);
+      width: 100%;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: clamp(16px, 2vw, 28px);
+    }
+    .dashboard-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+    .dashboard-heading h2 { font-size: clamp(1.4rem, 3vw, 1.85rem); color: var(--dashboard-ink); line-height: 1.25; }
+    .dashboard-heading p, .dashboard-caption { color: var(--dashboard-muted); font-size: 0.86rem; }
+    .dashboard-heading p { margin-top: 4px; }
+    .dashboard-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+    .dashboard-timestamp { color: var(--dashboard-muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+    .dashboard-timestamp::before {
+      content: '';
+      display: inline-block;
+      inline-size: 8px;
+      block-size: 8px;
+      margin-inline-end: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .dashboard-timestamp[data-mode="live"]::before { background: var(--alert-success-text); }
+    .dashboard-timestamp[data-mode="polling"]::before { background: var(--primary-color); }
+    .dashboard-timestamp[data-mode="interrupted"]::before { background: var(--alert-error-text); }
+    .dashboard-toolbar .btn { padding: 8px 14px; }
+    .tab-bar { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--dashboard-border); margin-bottom: 14px; }
+    .tab-btn { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--dashboard-muted); padding: 9px 12px; min-height: 40px; cursor: pointer; font: inherit; font-size: 0.9rem; white-space: nowrap; }
+    .tab-btn:hover { background: var(--accent-bg); }
+    .tab-btn.active { border-bottom-color: var(--primary-color); color: var(--primary-color); background: var(--accent-bg); font-weight: 700; }
+    .dashboard-shell [hidden] { display: none !important; }
+    .dashboard-shell :is(button, a, input, select, [tabindex]):focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
-    .stat { border: 1px solid var(--border-color); border-radius: 8px; padding: 10px; background: #fff; }
-    .stat .label { color: var(--text-secondary); font-size: 0.85rem; }
-    .stat .value { font-size: 1.4rem; font-weight: 700; }
-    .section-title { margin: 10px 0 6px; }
-    .service-ok { color: #15803d; font-weight: 600; }
-    .service-down { color: #b91c1c; font-weight: 600; }
+    .dashboard-shell .card { min-width: 0; margin-bottom: 12px; padding: 14px 16px; background: var(--dashboard-surface); border: 1px solid var(--dashboard-border); border-radius: 12px; box-shadow: 0 1px 2px #0f172a0d; }
+    .dashboard-card-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; }
+    .dashboard-card-heading .section-title { margin: 0; }
+    .dashboard-overview-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 12px; }
+    .dashboard-overview-grid .card { padding: 16px; }
+    .dashboard-overview-grid .section-title { text-wrap: balance; }
+    #core-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #resources-chart { height: 192px; color: var(--dashboard-muted); }
+    #resources-chart.chart-empty { display: none; }
+    #resources-chart-caption { margin: 12px 0 0; line-break: strict; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(112px, 100%), 1fr)); gap: 8px; margin: 8px 0 0; }
+    .stat { min-width: 0; border: 1px solid var(--dashboard-border); border-radius: 8px; padding: 8px 10px; background: var(--dashboard-subtle); }
+    .stat .label, .stat .detail { color: var(--dashboard-muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+    .stat .value { color: var(--dashboard-ink); font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .section-title { margin: 0 0 8px; font-size: 1rem; color: var(--dashboard-ink); }
+    .service-summary { display: flex; flex-wrap: wrap; gap: 6px; }
+    .service-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; list-style: none; }
+    .service-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; padding: 5px 8px; border: 1px solid var(--dashboard-border); border-radius: 8px; font-size: 0.84rem; }
+    .service-row > :first-child { overflow-wrap: anywhere; }
+    .service-badge { border-radius: 999px; padding: 2px 8px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+    .service-ok { color: var(--alert-success-text); background: var(--alert-success-bg); }
+    .service-down { color: var(--alert-error-text); background: var(--alert-error-bg); }
+    .service-unknown { color: var(--alert-warning-text); background: var(--alert-warning-bg); }
+    .dashboard-detail-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+    .dashboard-detail-grid > section { min-width: 0; }
+    .dashboard-detail-grid h4 { font-size: 0.88rem; margin-bottom: 6px; }
+    .dashboard-results { max-height: min(56vh, 36rem); overflow: auto; scrollbar-gutter: stable; }
+    .dashboard-detail-grid .dashboard-results, #tool-policy-audits { max-height: min(40vh, 24rem); }
+    .dashboard-results thead th { position: sticky; top: 0; z-index: 1; background: var(--dashboard-surface); }
+    .dashboard-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 2px; font-size: 0.84rem; }
+    .dashboard-actions a { color: var(--primary-color); }
+    .runtime-log-lines { display: grid; grid-template-columns: max-content minmax(0, 1fr); line-height: 1.7; }
+    .runtime-log-line-number { border-inline-end: 1px solid var(--dashboard-border); color: var(--dashboard-muted); padding-inline: 12px; text-align: end; font-variant-numeric: tabular-nums; }
+    .runtime-log-line-text { padding-inline: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 0.86rem; }
-    .table-wrap { overflow-x: auto; }
     table.metrics { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
     table.metrics th, table.metrics td { border-bottom: 1px solid var(--border-color); padding: 8px 10px; text-align: left; white-space: nowrap; }
     table.metrics th { color: var(--text-secondary); font-weight: 600; }
@@ -29,17 +88,23 @@
     table.logs th { color: var(--text-secondary); font-weight: 600; }
     .audit-filters { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
     .cost-filters { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+    .logs-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 32px; }
+    .logs-filter-field { display: flex; align-items: center; gap: 8px; }
+    .logs-filter-field label { margin-bottom: 0; white-space: nowrap; }
+    .logs-filters input { width: 7rem; }
     .audit-filters label { margin-bottom: 0; font-weight: 500; color: var(--text-primary); }
     .cost-filters label { margin-bottom: 0; font-weight: 500; color: var(--text-primary); }
     .audit-filters select,
     .cost-filters select,
     .cost-filters input,
-    #level-filter {
+    .logs-filters select,
+    .logs-filters input {
       padding: 0.75rem;
       border: 1px solid var(--border-color);
       border-radius: var(--radius);
       font-size: 1rem;
-      background: #fff;
+      background: var(--card-bg);
+      color: var(--text-primary);
       box-sizing: border-box;
     }
     .audit-filters select { min-width: 150px; }
@@ -48,19 +113,66 @@
     .audit-filters select:focus,
     .cost-filters select:focus,
     .cost-filters input:focus,
-    #level-filter:focus {
+    .logs-filters select:focus,
+    .logs-filters input:focus {
       outline: none;
       border-color: var(--primary-color);
     }
-    .pill-dangerous { color:#991b1b; font-weight:600; }
-    .pill-restricted { color:#b45309; font-weight:600; }
-    .pill-safe { color:#166534; font-weight:600; }
+    .pill-dangerous { color: var(--alert-error-text); font-weight:600; }
+    .pill-restricted { color: var(--alert-warning-text); font-weight:600; }
+    .pill-safe { color: var(--alert-success-text); font-weight:600; }
     .audit-summary-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:8px; margin-bottom:10px; }
-    .audit-detail-toggle { cursor:pointer; color: var(--primary-color); text-decoration: underline; }
-    .audit-detail-row td { background:#f8fafc; }
+    .audit-detail-toggle { border: 0; padding: 2px 4px; background: transparent; font: inherit; cursor: pointer; color: var(--primary-color); text-decoration: underline; }
+    .audit-detail-row td { background: var(--bg-color); }
     .audit-detail-pre { margin:0; white-space:pre-wrap; word-break:break-word; font-size:0.83rem; }
-    .audit-anomaly-ok { color:#166534; font-weight:600; margin-bottom:8px; }
-    .audit-anomaly-alert { color:#991b1b; font-weight:700; margin-bottom:8px; }
+    .audit-anomaly-ok { color: var(--dashboard-muted); font-weight: 500; margin-bottom: 8px; }
+    .audit-anomaly-alert { color: var(--alert-error-text); background: var(--alert-error-bg); font-weight: 600; margin-bottom: 8px; padding: 8px 12px; border-radius: 4px; }
+    .chart-box { width: 100%; height: 180px; margin: 10px 0 4px; flex: none; }
+    .dashboard-chart-caption { margin: 4px 0 8px; }
+    .chart-empty { color: var(--dashboard-muted); font-size: 0.92rem; padding: 18px 4px; }
+    .detail-panel { line-break: strict; }
+    .detail-panel > .card { padding: 16px; }
+    .detail-panel .section-title { text-wrap: balance; }
+    .detail-panel .stat { border: 0; border-radius: 4px; padding: 8px 12px; }
+    .detail-panel .stat .value { font-weight: 600; }
+    .detail-panel .btn { padding: 8px 16px; color: var(--dashboard-ink); background: var(--dashboard-subtle); border: 1px solid var(--dashboard-border); }
+    .detail-panel .btn:hover { border-color: var(--primary-color); }
+    .detail-panel :is(input, select) { min-height: 40px; padding: 8px 12px; font-size: 0.875rem; max-inline-size: 100%; }
+    .detail-panel label { font-size: 0.875rem; }
+    .detail-panel .logs-filters { gap: 8px 16px; margin-top: 12px; }
+    .detail-panel :is(.cost-filters, .audit-filters, .dashboard-detail-grid) { gap: 12px; }
+    .detail-panel :is(table.metrics, table.logs) :is(th, td) { padding: 8px 12px; font-variant-numeric: tabular-nums; }
+    .detail-panel tbody tr:hover > td { background: var(--dashboard-subtle); }
+    .panel-chart { height: 224px; margin: 4px 0 12px; color: var(--dashboard-muted); }
+    .panel-chart.chart-empty { display: none; }
+    #agent-tokens-chart { height: 256px; }
+    .outcome-summary { max-width: 28rem; margin-top: 12px; }
+    .outcome-track { height: 8px; overflow: hidden; margin-top: 8px; border-radius: 4px; background: var(--alert-error-text); }
+    .outcome-fill { display: block; height: 100%; background: var(--primary-color); }
+    .log-level-error { color: var(--alert-error-text); font-weight: 600; }
+    .log-level-warning { color: var(--alert-warning-text); font-weight: 600; }
+    .log-level-neutral { color: var(--dashboard-muted); }
+    .log-summary { margin-top: 8px; font-variant-numeric: tabular-nums; }
+    #runtime-logs-output { padding-inline: 0; }
+    #runtime-logs-output:not(:has(.runtime-log-lines)) { padding-inline: 16px; }
+    @media (min-width: 901px) and (min-height: 650px) {
+      #app { display: flex; flex-direction: column; height: 100dvh; }
+      #app > .navbar { flex: none; }
+      .dashboard-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+      .dashboard-heading, .tab-bar { flex: none; }
+      .tab-panel.active:not(#monitor-panel) { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; }
+      #logs-list, #runtime-logs-output { flex: 0 1 auto; min-height: 120px; max-height: none; }
+    }
+    @media (max-width: 900px) {
+      .dashboard-overview-grid, .dashboard-detail-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 600px) {
+      .service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tab-btn { padding-inline: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .dashboard-shell .btn { transition: none; }
+    }
   </style>
 </head>
 <body>
@@ -79,45 +191,78 @@
         <a href="/pages/login.html" id="auth-link">登入</a>
       </div>
     </nav>
-    <main class="container">
-      <h2>系統監控中心</h2>
+    <main class="dashboard-shell">
+      <header class="dashboard-heading">
+        <div>
+          <h2>系統監控中心</h2>
+          <p>服務可用性、系統資源與營運紀錄</p>
+        </div>
+        <div id="monitor-toolbar" class="dashboard-toolbar" hidden>
+          <span id="updated-at" class="dashboard-timestamp" data-mode="waiting">等待首次更新</span>
+          <button id="refresh-btn" class="btn btn-primary" type="button">更新總覽</button>
+        </div>
+      </header>
 
-      <div class="tab-bar" id="dashboard-tab-bar">
-        <button id="tab-monitor" class="tab-btn active" type="button">系統監控儀表板</button>
-        <button id="tab-logs" class="tab-btn" type="button">系統日誌</button>
+      <div class="tab-bar" id="dashboard-tab-bar" role="tablist" aria-label="監控中心分頁">
+        <button id="tab-monitor" class="tab-btn" type="button" role="tab" aria-controls="monitor-panel" aria-selected="false" hidden>總覽</button>
+        <button id="tab-usage" class="tab-btn" type="button" role="tab" aria-controls="usage-panel" aria-selected="false" hidden>模型使用</button>
+        <button id="tab-cost" class="tab-btn" type="button" role="tab" aria-controls="cost-panel" aria-selected="false" hidden>成本治理</button>
+        <button id="tab-audit" class="tab-btn" type="button" role="tab" aria-controls="audit-panel" aria-selected="false" hidden>工具稽核</button>
+        <button id="tab-logs" class="tab-btn" type="button" role="tab" aria-controls="logs-panel" aria-selected="false" hidden>系統日誌</button>
+        <button id="tab-runtime-logs" class="tab-btn" type="button" role="tab" aria-controls="runtime-logs-panel" aria-selected="false" hidden>執行日誌</button>
       </div>
 
-      <section id="monitor-panel" class="tab-panel active">
+      <section id="monitor-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-monitor" tabindex="0">
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong>即時狀態</strong>
-            <div class="mono" id="updated-at">更新中...</div>
+          <div class="dashboard-card-heading">
+            <h3 class="section-title">服務狀態</h3>
+            <div id="service-summary" class="service-summary" role="status"></div>
           </div>
-          <div id="services" class="stats-grid"></div>
+          <ul id="services" class="service-grid"></ul>
         </div>
 
-        <div class="card">
-          <h3 class="section-title">系統資源</h3>
-          <div id="resources" class="stats-grid"></div>
+        <div class="dashboard-overview-grid">
+          <section class="card">
+            <h3 class="section-title">系統資源</h3>
+            <div id="resources" class="stats-grid"></div>
+            <p id="resources-chart-caption" class="dashboard-caption dashboard-chart-caption">系統資源使用率載入中...</p>
+            <div id="resources-chart" class="chart-box" role="img" aria-label="系統資源比較圖"></div>
+          </section>
+          <section class="card">
+            <h3 class="section-title">代理者、使用者與流量</h3>
+            <div id="core-stats" class="stats-grid"></div>
+          </section>
         </div>
 
-        <div class="card">
-          <h3 class="section-title">代理者 / 使用者 / 流量</h3>
-          <div id="core-stats" class="stats-grid"></div>
+        <div class="dashboard-actions">
+          <a href="/pages/agent-list.html" id="dashboard-agent-link" hidden>管理代理者</a>
+          <a href="/pages/chat.html" id="dashboard-chat-link" hidden>前往聊天</a>
         </div>
+      </section>
 
+      <section id="usage-panel" class="tab-panel detail-panel" role="tabpanel" aria-labelledby="tab-usage" tabindex="0">
         <div class="card">
-          <h3 class="section-title">LLM / ReAct 使用狀態（近 24 小時）</h3>
+          <h3 class="section-title">模型與工具用量（近 24 小時）</h3>
           <div id="llm-stats" class="stats-grid"></div>
+          <div class="outcome-summary">
+            <p id="tool-outcome-chart-caption" class="dashboard-caption">工具執行結果載入中…</p>
+            <div id="tool-outcome-chart" class="outcome-track" aria-hidden="true" hidden>
+              <span id="tool-outcome-success" class="outcome-fill"></span>
+            </div>
+          </div>
         </div>
 
         <div class="card">
-          <h3 class="section-title">代理者 Token / Cost（近 24 小時）</h3>
-          <div id="agent-llm-breakdown" class="table-wrap"></div>
+          <h3 class="section-title">代理者 Token 用量排行（近 24 小時）</h3>
+          <p id="agent-tokens-chart-caption" class="dashboard-caption dashboard-chart-caption">代理者 Token 排行載入中...</p>
+          <div id="agent-tokens-chart" class="chart-box panel-chart" role="img" aria-label="代理者 Token 用量排行"></div>
+          <div id="agent-llm-breakdown" class="dashboard-results" role="region" aria-label="代理者使用明細" tabindex="0"></div>
         </div>
+      </section>
 
+      <section id="cost-panel" class="tab-panel detail-panel" role="tabpanel" aria-labelledby="tab-cost" tabindex="0">
         <div class="card">
-          <h3 class="section-title">LLM 成本治理（本月）</h3>
+          <h3 class="section-title">模型成本與預算告警</h3>
           <div class="cost-filters">
             <label for="cost-days-filter">時間窗：</label>
             <select id="cost-days-filter">
@@ -134,88 +279,227 @@
             <label for="cost-month-filter">告警月份：</label>
             <input id="cost-month-filter" type="month">
             <button id="cost-refresh-btn" class="btn btn-secondary" type="button">更新成本治理</button>
-            <span id="cost-refresh-status" class="mono" style="color: var(--text-secondary);">尚未更新</span>
+            <span id="cost-refresh-status" class="dashboard-caption" role="status">尚未載入</span>
           </div>
           <div id="llm-cost-policy-summary" class="stats-grid"></div>
-          <div id="llm-cost-breakdown" class="table-wrap" style="margin-bottom:8px;"></div>
-          <div id="llm-cost-alerts" class="table-wrap"></div>
+          <p id="cost-breakdown-chart-caption" class="dashboard-caption dashboard-chart-caption">成本明細排行載入中...</p>
+          <div id="cost-breakdown-chart" class="chart-box panel-chart" role="img" aria-label="成本排行"></div>
+          <div class="dashboard-detail-grid">
+            <section>
+              <h4>成本明細</h4>
+              <div id="llm-cost-breakdown" class="dashboard-results" role="region" aria-label="成本明細" tabindex="0"></div>
+            </section>
+            <section>
+              <h4>成本告警</h4>
+              <div id="llm-cost-alerts" class="dashboard-results" role="region" aria-label="成本告警" tabindex="0"></div>
+            </section>
+          </div>
         </div>
+      </section>
 
+      <section id="audit-panel" class="tab-panel detail-panel" role="tabpanel" aria-labelledby="tab-audit" tabindex="0">
         <div class="card">
           <h3 class="section-title">工具策略稽核（近 7 天）</h3>
           <div class="audit-filters">
             <label for="audit-status-filter">狀態：</label>
             <select id="audit-status-filter">
               <option value="">全部</option>
-              <option value="denied">denied</option>
-              <option value="success">success</option>
-              <option value="error">error</option>
+              <option value="denied">拒絕</option>
+              <option value="success">成功</option>
+              <option value="error">錯誤</option>
             </select>
             <label for="audit-risk-filter">風險：</label>
             <select id="audit-risk-filter">
               <option value="">全部</option>
-              <option value="dangerous">dangerous</option>
-              <option value="restricted">restricted</option>
-              <option value="safe">safe</option>
+              <option value="dangerous">危險</option>
+              <option value="restricted">受限</option>
+              <option value="safe">安全</option>
             </select>
             <button id="audit-refresh-btn" class="btn btn-secondary" type="button">更新稽核</button>
           </div>
           <div id="tool-policy-audit-summary" class="audit-summary-grid"></div>
-          <div id="tool-policy-anomaly" class="audit-anomaly-ok">近 24h 突增：尚未載入</div>
-          <div id="tool-policy-top-risk-tools" class="mono" style="margin-bottom:8px;"></div>
-          <div id="tool-policy-audits" class="table-wrap"></div>
-        </div>
-
-        <div class="actions">
-          <a href="/pages/agent-list.html" class="btn btn-secondary">管理代理者</a>
-          <a href="/pages/chat.html" class="btn btn-primary">前往聊天</a>
-          <button id="refresh-btn" class="btn btn-secondary" type="button">立即刷新</button>
+          <p id="tool-policy-anomaly" class="dashboard-caption audit-anomaly-ok">拒絕次數比較：尚未載入</p>
+          <p id="tool-policy-top-risk-tools" class="dashboard-caption"></p>
+          <div id="top-risk-tools-chart" class="chart-box panel-chart" role="img" aria-label="高風險工具排行"></div>
+          <div id="tool-policy-audits" class="dashboard-results" role="region" aria-label="工具稽核明細" tabindex="0"></div>
         </div>
       </section>
 
-      <section id="logs-panel" class="tab-panel">
+      <section id="logs-panel" class="tab-panel detail-panel" role="tabpanel" aria-labelledby="tab-logs" tabindex="0">
         <div class="card">
-          <div class="form-group">
-            <label for="level-filter">日誌級別：</label>
-            <select id="level-filter">
-              <option value="">全部</option>
-              <option value="debug">Debug</option>
-              <option value="info">Info</option>
-              <option value="warning">Warning</option>
-              <option value="error">Error</option>
-            </select>
+          <h3 class="section-title">系統事件紀錄</h3>
+          <p class="dashboard-caption">依級別查閱操作、資源類型與使用者</p>
+          <div class="logs-filters">
+            <div class="logs-filter-field">
+              <label for="level-filter">日誌級別：</label>
+              <select id="level-filter">
+                <option value="">全部</option>
+                <option value="debug">偵錯</option>
+                <option value="info">資訊</option>
+                <option value="warning">警告</option>
+                <option value="error">錯誤</option>
+              </select>
+            </div>
+            <div class="logs-filter-field">
+              <label for="logs-limit">顯示筆數：</label>
+              <input id="logs-limit" type="number" min="1" value="100" required>
+            </div>
           </div>
+          <p id="logs-summary" class="dashboard-caption log-summary" role="status">尚未載入</p>
         </div>
-        <div id="logs-list" class="card"><p>載入中...</p></div>
+        <div id="logs-list" class="card dashboard-results" role="region" aria-label="系統日誌內容" tabindex="0"><p>尚未載入</p></div>
+      </section>
+      <section id="runtime-logs-panel" class="tab-panel detail-panel" role="tabpanel" aria-labelledby="tab-runtime-logs" tabindex="0">
+        <div class="card">
+          <h3 class="section-title">後端執行日誌</h3>
+          <p class="dashboard-caption">由檔案尾端讀取，保留原始行號</p>
+          <form id="runtime-logs-filters" class="logs-filters">
+            <div class="logs-filter-field">
+              <label for="runtime-level-filter">日誌級別：</label>
+              <select id="runtime-level-filter">
+                <option value="">全部</option>
+                <option value="debug">偵錯</option>
+                <option value="info">資訊</option>
+                <option value="warning">警告</option>
+                <option value="error">錯誤</option>
+              </select>
+            </div>
+            <div class="logs-filter-field">
+              <label for="runtime-logs-limit">顯示筆數：</label>
+              <input id="runtime-logs-limit" type="number" min="1" max="1000" value="100" required>
+            </div>
+            <button class="btn btn-secondary" type="submit">讀取日誌</button>
+          </form>
+          <p id="runtime-logs-summary" class="dashboard-caption log-summary" role="status">尚未載入</p>
+        </div>
+        <div id="runtime-logs-output" class="card mono dashboard-results" role="region" aria-label="執行日誌內容" tabindex="0">尚未載入</div>
       </section>
     </main>
   </div>
   <script type="module">
     import { api, auth, getCapabilities, hasAnyPermission } from '/main.js';
+    import * as echarts from 'echarts';
 
     if (!auth.isAuthenticated()) {
       window.location.href = '/pages/login.html';
     }
 
-    let logsLoaded = false;
+    let latestLogsRequest = 0;
+    let latestRuntimeLogsRequest = 0;
     let hasMonitorPermission = false;
     let hasLogsPermission = false;
     let hasLoadedToolAudits = false;
     let latestToolPolicyOverview = null;
     let hasLoadedCostGovernance = false;
+    let overviewUpdateMode = 'waiting';
+    const OVERVIEW_UPDATE_LABELS = { waiting: '最近更新', live: '即時更新', polling: '定期更新' };
+    const FRONTEND_HEALTH_INTERVAL_MS = 15000;
+    const FRONTEND_HEALTH_TIMEOUT_MS = 3000;
+    const CHART_WARNING_PERCENT = 80;
+    const CHART_BAR_NEUTRAL = '#64748b';
+    const AUDIT_STATUS_LABELS = { denied: '拒絕', success: '成功', error: '錯誤' };
+    const AUDIT_RISK_LABELS = { dangerous: '危險', restricted: '受限', safe: '安全' };
+    const COST_ALERT_LABELS = { blocked: '阻擋', warned: '告警' };
+    const LOG_LEVEL_LABELS = { debug: '偵錯', info: '資訊', warning: '警告', error: '錯誤', critical: '嚴重錯誤' };
+    const TOP_TOKEN_CHART_LIMIT = 8;
+    const TOP_COST_CHART_LIMIT = 8;
+    const TOP_RISK_TOOL_LIMIT = 5;
+    const CHART_COLORS = {
+      primary: '#2563eb',
+      danger: '#dc2626',
+    };
+    const dashboardCharts = {};
+    const SERVICE_STATUS_LABELS = {
+      down: ['異常', 'service-down'],
+      unknown: ['未確認', 'service-unknown'],
+      ok: ['可用', 'service-ok'],
+    };
+    const SERVICE_LABELS = [
+      ['database', '資料庫(PostgreSQL)'],
+      ['redis', '快取資料集(Redis)'],
+      ['qdrant', '向量資料庫(Qdrant)'],
+      ['neo4j', '圖形資料庫(Neo4j)'],
+      ['laya_serve', '決策模型(Laya-serve)'],
+      ['celery_worker', '任務佇列(Celery-worker)'],
+      ['celery_beat', '任務排程器(Celery Beat)'],
+      ['backend', '後台(Backend)'],
+      ['frontend', '前台(Frontend)'],
+    ];
+    let backendServiceStatuses = {};
+    let frontendServiceStatus = 'unknown';
 
     function setActiveTab(tabName) {
-      document.getElementById('tab-monitor').classList.toggle('active', tabName === 'monitor');
-      document.getElementById('tab-logs').classList.toggle('active', tabName === 'logs');
-      document.getElementById('monitor-panel').classList.toggle('active', tabName === 'monitor');
-      document.getElementById('logs-panel').classList.toggle('active', tabName === 'logs');
-      if (tabName === 'logs' && hasLogsPermission && !logsLoaded) {
-        loadLogs();
+      // 目的：同步分頁的顯示、鍵盤順序和資料入口。
+      // 為什麼：未授權的分頁不能被切換或觸發資料載入。
+      const activeTab = document.getElementById(`tab-${tabName}`);
+      if (!activeTab || activeTab.hidden) return;
+      for (const tab of document.querySelectorAll('#dashboard-tab-bar [role="tab"]')) {
+        const isActive = tab === activeTab;
+        tab.classList.toggle('active', isActive);
+        tab.setAttribute('aria-selected', String(isActive));
+        tab.tabIndex = isActive ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).classList.toggle('active', isActive);
       }
+      requestAnimationFrame(resizeDashboardCharts);
+      if (tabName === 'logs') loadLogs();
+      if (tabName === 'runtime-logs') loadRuntimeLogs();
+      if (tabName === 'cost' && !hasLoadedCostGovernance) loadCostTab();
+      if (tabName === 'audit' && !hasLoadedToolAudits) loadAuditTab();
     }
 
-    function mkStat(label, value) {
-      return `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div></div>`;
+    function handleTabKeydown(event) {
+      // 目的：以方向鍵、Home 與 End 在可見分頁間移動焦點。
+      // 為什麼：用 Enter 或空白鍵才啟用分頁，避免移動焦點時發出請求。
+      const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]:not([hidden])')];
+      const current = tabs.indexOf(event.target);
+      if (current < 0) return;
+      const destinations = {
+        ArrowLeft: (current - 1 + tabs.length) % tabs.length,
+        ArrowRight: (current + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      };
+      if (!Object.hasOwn(destinations, event.key)) return;
+      event.preventDefault();
+      tabs[destinations[event.key]].focus();
+    }
+
+    function mkStat(label, value, detail = '') {
+      return `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div>${detail ? `<div class="detail">${detail}</div>` : ''}</div>`;
+    }
+
+    function renderServiceStatuses() {
+      // 目的：將所有服務依嚴重程度排序並統計。
+      // 為什麼：異常與未確認的服務應優先看到，且不只用顏色區分。
+      const statuses = { ...backendServiceStatuses, frontend: frontendServiceStatus };
+      const servicesByStatus = { down: [], unknown: [], ok: [] };
+      for (const [key, label] of SERVICE_LABELS) {
+        const status = Object.hasOwn(servicesByStatus, statuses[key]) ? statuses[key] : 'unknown';
+        servicesByStatus[status].push(label);
+      }
+      document.getElementById('services').innerHTML = Object.entries(servicesByStatus).flatMap(([status, labels]) => {
+        const [text, className] = SERVICE_STATUS_LABELS[status];
+        return labels.map(label => `<li class="service-row"><span>${label}</span><span class="service-badge ${className}">${text}</span></li>`);
+      }).join('');
+      const summary = document.getElementById('service-summary');
+      const markup = Object.entries(servicesByStatus).map(([status, labels]) => {
+        const [text, className] = SERVICE_STATUS_LABELS[status];
+        return `<span class="service-badge ${className}">${text} ${labels.length}</span>`;
+      }).join('');
+      if (summary.innerHTML !== markup) summary.innerHTML = markup;
+    }
+
+    async function refreshFrontendStatus() {
+      try {
+        const response = await fetch(window.location.pathname, {
+          cache: 'no-store', signal: AbortSignal.timeout(FRONTEND_HEALTH_TIMEOUT_MS),
+        });
+        const isDashboard = response.ok && (await response.text()).includes('id="services"');
+        frontendServiceStatus = isDashboard ? 'ok' : 'down';
+      } catch {
+        frontendServiceStatus = 'down';
+      }
+      renderServiceStatuses();
     }
 
     function toMB(v) {
@@ -223,8 +507,282 @@
       return (v / (1024 * 1024)).toFixed(0) + ' MB';
     }
 
+    function getOrCreateChart(chartKey, elementId) {
+      // 目的：取得已建立的圖表實例，沒有時建立新的。
+      // 為什麼：即時串流會重複渲染，容器不可重複 init，須共用同一實例只更新選項。
+      if (dashboardCharts[chartKey]) return dashboardCharts[chartKey];
+      const chartEl = document.getElementById(elementId);
+      if (!chartEl) return null;
+      chartEl.innerHTML = '';
+      const chart = echarts.init(chartEl);
+      dashboardCharts[chartKey] = chart;
+      return chart;
+    }
+
+    function resizeDashboardCharts() {
+      // 目的：依目前可見尺寸重新調整所有圖表大小。
+      // 為什麼：隱藏分頁中的圖表以 0 尺寸建立，切回顯示時須重新量測才能正確繪製。
+      Object.values(dashboardCharts).forEach((chart) => chart.resize());
+    }
+
+    window.addEventListener('resize', resizeDashboardCharts);
+
+    function renderChartEmptyState(chartKey, elementId, emptyMessage) {
+      // 目的：把圖表區切換為無資料文字狀態。
+      // 為什麼：無資料時保留 canvas 會顯示誤導性的舊圖，須明確示意目前無資料。
+      const chartEl = document.getElementById(elementId);
+      if (!chartEl) return;
+      if (dashboardCharts[chartKey]) {
+        dashboardCharts[chartKey].dispose();
+        delete dashboardCharts[chartKey];
+      }
+      chartEl.textContent = emptyMessage;
+      chartEl.classList.add('chart-empty');
+    }
+
+    function setChartCaption(captionId, elementId, captionText) {
+      // 目的：設定圖表下方的文字說明，並同步為容器的 aria-label。
+      // 為什麼：圖形無法被讀屏軟體判讀，說明文字同時服務視覺閱讀與無障礙。
+      const captionEl = captionId ? document.getElementById(captionId) : null;
+      if (captionEl) captionEl.textContent = captionText;
+      const chartEl = document.getElementById(elementId);
+      if (chartEl) chartEl.setAttribute('aria-label', captionText);
+    }
+
+    function formatChartNumber(value) {
+      const amount = Number(value || 0);
+      if (!Number.isFinite(amount)) return '-';
+      return Math.round(amount).toLocaleString('en-US');
+    }
+
+    function formatPercentValue(value) {
+      const percent = Number(value);
+      if (!Number.isFinite(percent)) return '-';
+      return percent.toFixed(1).replace(/\.0$/, '');
+    }
+
+    function formatUsdAmount(value) {
+      const amount = Number(value || 0);
+      if (!Number.isFinite(amount)) return '-';
+      return amount.toFixed(6);
+    }
+
+    function renderHorizontalBarChart(config) {
+      // 目的：以水平長條圖呈現已排序的分類比較資料，回傳遞減排序後的項目。
+      // 為什麼：排行榜類資料用長條比較最直觀，且數值直接標在條尾，不需只靠顏色判讀。
+      const { chartKey, elementId, captionId, items, unitLabel, formatValue, emptyMessage, inkColor, animation } = config;
+      const sortedItems = [...items].sort((left, right) => Number(right.value || 0) - Number(left.value || 0));
+      if (!sortedItems.length) {
+        renderChartEmptyState(chartKey, elementId, emptyMessage);
+        setChartCaption(captionId, elementId, emptyMessage);
+        return sortedItems;
+      }
+      const chartEl = document.getElementById(elementId);
+      chartEl.classList.remove('chart-empty');
+      const chart = getOrCreateChart(chartKey, elementId);
+      if (!chart) return sortedItems;
+      const seriesData = sortedItems.map((item) => (
+        item.color ? { value: item.value, itemStyle: { color: item.color } } : item.value
+      ));
+      chart.setOption({
+        ...(animation === undefined ? {} : { animation }),
+        color: [CHART_COLORS.primary],
+        tooltip: {
+          trigger: 'item',
+          formatter: (params) => `${escapeHtml(params.name)}<br/>${unitLabel}：${formatValue(params.value)}`,
+        },
+        grid: { left: 8, right: 72, top: 12, bottom: 8, containLabel: true },
+        xAxis: {
+          type: 'value',
+          name: unitLabel,
+          nameLocation: 'end',
+          nameTextStyle: { color: inkColor || '#64748b', fontSize: 11 },
+          splitLine: { lineStyle: { color: '#e5eef2', type: 'dashed' } },
+          axisLabel: { color: inkColor || '#64748b', fontSize: 11 },
+        },
+        yAxis: {
+          type: 'category',
+          inverse: true,
+          data: sortedItems.map((item) => item.name),
+          axisTick: { show: false },
+          axisLine: { show: false },
+          axisLabel: { color: inkColor || '#334155', fontSize: 12, interval: 0, width: 150, overflow: 'truncate' },
+        },
+        series: [{
+          name: unitLabel,
+          type: 'bar',
+          barWidth: '55%',
+          data: seriesData,
+          label: {
+            show: true,
+            position: 'right',
+            color: inkColor || '#334155',
+            fontSize: 12,
+            formatter: (params) => formatValue(params.value),
+          },
+        }],
+      }, true);
+      return sortedItems;
+    }
+
+    function renderRankedBarChart(config) {
+      // 目的：統一三個排行圖的色彩與資料順序。
+      // 為什麼：排行首位需要醒目，其他長條保持中性，避免讀成一整排告警。
+      const items = [...config.items].sort((left, right) => right.value - left.value)
+        .slice(0, config.limit)
+        .map((item, index) => ({
+          ...item,
+          color: index === 0 && item.value > 0 ? CHART_COLORS.primary : CHART_BAR_NEUTRAL,
+        }));
+      const inkColor = getComputedStyle(document.getElementById(config.elementId)).color;
+      return renderHorizontalBarChart({ ...config, items, inkColor, animation: false });
+    }
+
+    function renderResourcesChart(cpu, memory, disk) {
+      // 目的：比較資源指標，並以文字標示達到警戒值的項目。
+      // 為什麼：保留 CPU 負載的原始含義，不把無資料當成零，也不只靠顏色傳達警戒。
+      const items = [
+        { name: 'CPU 負載', value: cpu.load_percent_1m },
+        { name: '記憶體使用率', value: memory.used_percent },
+        { name: '磁碟使用率', value: disk.used_percent },
+      ].filter((item) => Number.isFinite(item.value));
+      const highestValue = Math.max(...items.map((item) => item.value));
+      const chartItems = items.map((item) => ({
+        ...item,
+        color: getResourceBarColor(item.value, highestValue),
+      }));
+      renderHorizontalBarChart({
+        chartKey: 'resources',
+        elementId: 'resources-chart',
+        captionId: 'resources-chart-caption',
+        items: chartItems,
+        unitLabel: '百分比',
+        formatValue: (value) => `${formatPercentValue(value)}%`,
+        emptyMessage: '目前無系統資源資料',
+        inkColor: getComputedStyle(document.getElementById('resources-chart')).color,
+        animation: false,
+      });
+      if (!items.length) return;
+      setChartCaption('resources-chart-caption', 'resources-chart', summarizeResourceUsage(items));
+    }
+
+    function getResourceBarColor(value, highestValue) {
+      if (value >= CHART_WARNING_PERCENT) return CHART_COLORS.danger;
+      return value === highestValue ? CHART_COLORS.primary : CHART_BAR_NEUTRAL;
+    }
+
+    function formatResourcePercent(value) {
+      return Number.isFinite(value) ? `${value}%` : '無資料';
+    }
+
+    function summarizeResourceUsage(items) {
+      const flaggedNames = items.filter(({ value }) => value >= CHART_WARNING_PERCENT).map(({ name }) => name);
+      const threshold = `${CHART_WARNING_PERCENT}%`;
+      if (!flaggedNames.length) return `有資料的指標皆低於 ${threshold}`;
+      return `達 ${threshold}：${flaggedNames.join('、')}`;
+    }
+
+    function setOverviewUpdateStatus(mode, text) {
+      const status = document.getElementById('updated-at');
+      status.dataset.mode = mode;
+      status.textContent = text;
+    }
+
+    function renderToolOutcomes(successCount, errorCount) {
+      // 目的：用一條比例條呈現成功與失敗，並在文字中保留實際次數。
+      // 為什麼：沒有執行紀錄不能讀成 0% 成功，比例條也不應擠走 Token 排行。
+      const successValue = Number(successCount || 0);
+      const errorValue = Number(errorCount || 0);
+      const totalValue = successValue + errorValue;
+      const hasResults = totalValue > 0;
+      const successRate = hasResults ? (successValue / totalValue) * 100 : 0;
+      document.getElementById('tool-outcome-chart').hidden = !hasResults;
+      document.getElementById('tool-outcome-success').style.width = `${successRate}%`;
+      document.getElementById('tool-outcome-chart-caption').textContent = hasResults
+        ? `工具成功率 ${formatPercentValue(successRate)}%（成功 ${formatChartNumber(successValue)} 次／失敗 ${formatChartNumber(errorValue)} 次）`
+        : '近 24 小時尚無工具執行紀錄';
+    }
+
+    function renderAgentTokensChart(rows) {
+      // 目的：以長條圖呈現近 24 小時用量最高的代理者（依總 Tokens），圖下方以文字說明名額與占比。
+      // 為什麼：表格適合查精確數字，圖形適合快速看出誰的用量明顯突出。
+      const items = rows.map((row) => {
+        const totalTokens = (row.total_tokens != null && Number.isFinite(Number(row.total_tokens)))
+          ? Number(row.total_tokens)
+          : Number(row.input_tokens || 0) + Number(row.output_tokens || 0);
+        return { name: String(row.agent_name || '-'), value: totalTokens };
+      });
+      const allTokens = items.reduce((sum, item) => sum + item.value, 0);
+      const sortedItems = renderRankedBarChart({
+        chartKey: 'agentTokens',
+        elementId: 'agent-tokens-chart',
+        captionId: 'agent-tokens-chart-caption',
+        items,
+        limit: TOP_TOKEN_CHART_LIMIT,
+        unitLabel: 'Token 數',
+        formatValue: formatChartNumber,
+        emptyMessage: '目前無代理者 Token 用量資料',
+      });
+      if (sortedItems.length && allTokens > 0) {
+        const topItem = sortedItems[0];
+        const topSharePercent = (topItem.value / allTokens) * 100;
+        setChartCaption(
+          'agent-tokens-chart-caption',
+          'agent-tokens-chart',
+          `Token 最高：${topItem.name}（${formatChartNumber(topItem.value)}，占全部 ${formatPercentValue(topSharePercent)}%）`,
+        );
+      } else if (sortedItems.length) {
+        setChartCaption(
+          'agent-tokens-chart-caption',
+          'agent-tokens-chart',
+          '近 24 小時代理者 Token 用量皆為 0',
+        );
+      }
+    }
+
+    function getCostBreakdownName(row, dimension) {
+      if (dimension === 'group') return String(row.group_name || row.group_code || '-');
+      if (dimension === 'user') return String(row.username || row.user_id || '-');
+      return String(row.agent_name || row.agent_id || '-');
+    }
+
+    function getBreakdownDimensionLabel(dimension) {
+      if (dimension === 'group') return '群組';
+      if (dimension === 'user') return '使用者';
+      return '代理者';
+    }
+
+    function renderCostBreakdownChart(rows, dimension) {
+      // 目的：以長條圖呈現所選維度成本最高的對象，圖下方以文字說明最高者與金額。
+      // 為什麼：成本治理需要快速找出大宗消耗對象，精確金額仍保留在下方表格。
+      const items = rows.map((row) => ({
+        name: getCostBreakdownName(row, dimension),
+        value: Number(row.cost_usd || 0),
+      }));
+      const sortedItems = renderRankedBarChart({
+        chartKey: 'costBreakdown',
+        elementId: 'cost-breakdown-chart',
+        captionId: 'cost-breakdown-chart-caption',
+        items,
+        limit: TOP_COST_CHART_LIMIT,
+        unitLabel: 'USD',
+        formatValue: formatUsdAmount,
+        emptyMessage: '目前無對應維度的成本明細',
+      });
+      if (sortedItems.length) {
+        const topItem = sortedItems[0];
+        setChartCaption(
+          'cost-breakdown-chart-caption',
+          'cost-breakdown-chart',
+          `成本最高（依${getBreakdownDimensionLabel(dimension)}）：${topItem.name}（US$ ${Number(topItem.value || 0).toFixed(6)}）`,
+        );
+      }
+    }
+
     function renderOverview(data) {
-      const services = data.services || {};
+      // 目的：更新總覽資料及模型用量。
+      // 為什麼：初次載入與即時串流共用渲染，避免兩種更新方式顯示不同數值。
+      backendServiceStatuses = data.services || {};
       const resources = data.resources || {};
       const agents = data.agents || {};
       const users = data.users || {};
@@ -233,46 +791,39 @@
       latestToolPolicyOverview = (data && typeof data.tool_policy === 'object' && data.tool_policy) ? data.tool_policy : null;
       const llmBreakdown = Array.isArray(llm.agent_breakdown_24h) ? llm.agent_breakdown_24h : [];
 
-      document.getElementById('updated-at').textContent =
-        data.updated_at ? new Date(data.updated_at).toLocaleString() : '更新時間未知';
+      const updateLabel = OVERVIEW_UPDATE_LABELS[overviewUpdateMode];
+      const updateTime = data.updated_at ? new Date(data.updated_at).toLocaleTimeString('zh-TW') : '時間未知';
+      setOverviewUpdateStatus(overviewUpdateMode, `${updateLabel} · ${updateTime}`);
 
-      document.getElementById('services').innerHTML = [
-        mkStat('Database', `<span class="${services.database === 'ok' ? 'service-ok' : 'service-down'}">${services.database || 'unknown'}</span>`),
-        mkStat('Redis', `<span class="${services.redis === 'ok' ? 'service-ok' : 'service-down'}">${services.redis || 'unknown'}</span>`),
-        mkStat('Qdrant', `<span class="${services.qdrant === 'ok' ? 'service-ok' : 'service-down'}">${services.qdrant || 'unknown'}</span>`),
-      ].join('');
+      renderServiceStatuses();
 
       const cpu = resources.cpu || {};
       const memory = resources.memory || {};
       const disk = resources.disk || {};
       document.getElementById('resources').innerHTML = [
-        mkStat('CPU Load (1m)', `${cpu.load_percent_1m ?? '-'}%`),
-        mkStat('CPU Cores', cpu.cores ?? '-'),
-        mkStat('Memory Used', `${memory.used_percent ?? '-'}%`),
-        mkStat('Memory Used', toMB(memory.used_bytes)),
-        mkStat('Disk Used', `${disk.used_percent ?? '-'}%`),
-        mkStat('Disk Free', toMB(disk.free_bytes)),
+        mkStat('CPU 負載（1 分鐘）', formatResourcePercent(cpu.load_percent_1m), `${cpu.cores ?? '-'} 核心`),
+        mkStat('記憶體使用率', formatResourcePercent(memory.used_percent), `已用 ${toMB(memory.used_bytes)}`),
+        mkStat('磁碟使用率', formatResourcePercent(disk.used_percent), `剩餘 ${toMB(disk.free_bytes)}`),
       ].join('');
+      renderResourcesChart(cpu, memory, disk);
 
       document.getElementById('core-stats').innerHTML = [
-        mkStat('Agents 總數', agents.total ?? 0),
-        mkStat('Agents 活躍(24h)', agents.active_24h ?? 0),
-        mkStat('Cloud / Local', `${agents.cloud ?? 0} / ${agents.local ?? 0}`),
-        mkStat('Users 總數', users.total ?? 0),
-        mkStat('線上使用者(15m)', users.online_15m ?? 0),
-        mkStat('Conversations(24h)', traffic.conversations_24h ?? 0),
-        mkStat('Messages(24h)', traffic.messages_24h ?? 0),
+        mkStat('活躍代理（24 小時）', agents.active_24h ?? 0, `共 ${agents.total ?? 0} 個 · 雲端 ${agents.cloud ?? 0}／本機 ${agents.local ?? 0}`),
+        mkStat('線上使用者（15 分鐘）', users.online_15m ?? 0, `共 ${users.total ?? 0} 人`),
+        mkStat('對話（24 小時）', traffic.conversations_24h ?? 0),
+        mkStat('訊息（24 小時）', traffic.messages_24h ?? 0),
       ].join('');
 
       document.getElementById('llm-stats').innerHTML = [
-        mkStat('輸出字元(24h)', llm.output_chars_24h ?? 0),
-        mkStat('輸出 tokens 估算', llm.output_tokens_approx_24h ?? 0),
-        mkStat('成本估算 USD', llm.cost_estimate_usd_24h ?? 0),
-        mkStat('LLM 審計筆數', llm.turn_rows_24h ?? 0),
-        mkStat('ReAct 執行次數', llm.react_runs_24h ?? 0),
-        mkStat('ReAct 步驟數', llm.react_steps_24h ?? 0),
-        mkStat('工具成功 / 失敗', `${llm.tool_success_24h ?? 0} / ${llm.tool_error_24h ?? 0}`),
+        mkStat('輸出字元', formatChartNumber(llm.output_chars_24h)),
+        mkStat('輸出 Token 估算', formatChartNumber(llm.output_tokens_approx_24h)),
+        mkStat('估算成本（USD）', Number(llm.cost_estimate_usd_24h ?? 0)),
+        mkStat('模型稽核筆數', formatChartNumber(llm.turn_rows_24h)),
+        mkStat('ReAct 執行次數', formatChartNumber(llm.react_runs_24h)),
+        mkStat('ReAct 步驟數', formatChartNumber(llm.react_steps_24h)),
       ].join('');
+      renderToolOutcomes(llm.tool_success_24h, llm.tool_error_24h);
+      renderAgentTokensChart(llmBreakdown);
 
       if (!llmBreakdown.length) {
         document.getElementById('agent-llm-breakdown').innerHTML = '<div class="mono">目前無 LLM 使用紀錄</div>';
@@ -286,11 +837,11 @@
           const cost = Number(row.cost_usd || 0).toFixed(6);
           const estimatedTag = row.estimated ? '（估算）' : '';
           return `<tr>
-            <td>${name}${estimatedTag}</td>
-            <td class="num">${turns}</td>
-            <td class="num">${inputTokens}</td>
-            <td class="num">${outputTokens}</td>
-            <td class="num">${totalTokens}</td>
+             <td>${escapeHtml(name)}${estimatedTag}</td>
+            <td class="num">${formatChartNumber(turns)}</td>
+            <td class="num">${formatChartNumber(inputTokens)}</td>
+            <td class="num">${formatChartNumber(outputTokens)}</td>
+            <td class="num">${formatChartNumber(totalTokens)}</td>
             <td class="num">${cost}</td>
           </tr>`;
         }).join('');
@@ -304,7 +855,7 @@
                 <th class="num">輸入 Tokens</th>
                 <th class="num">輸出 Tokens</th>
                 <th class="num">總 Tokens</th>
-                <th class="num">Cost (USD)</th>
+                <th class="num">成本（USD）</th>
               </tr>
             </thead>
             <tbody>${rows}</tbody>
@@ -329,6 +880,17 @@
         .replace(/'/g, '&#39;');
     }
 
+    function formatLabel(labels, value) {
+      return Object.hasOwn(labels, value) ? labels[value] : escapeHtml(value);
+    }
+
+    function renderLogLevel(value) {
+      const level = String(value || '—').toLowerCase();
+      const tone = { error: 'error', critical: 'error', warning: 'warning' };
+      const classSuffix = Object.hasOwn(tone, level) ? tone[level] : 'neutral';
+      return `<span class="log-level-${classSuffix}">${formatLabel(LOG_LEVEL_LABELS, level)}</span>`;
+    }
+
     function buildAuditSummaryRows(rows, toolPolicyOverview) {
       const overview = (toolPolicyOverview && typeof toolPolicyOverview === 'object') ? toolPolicyOverview : null;
       if (overview) {
@@ -342,8 +904,8 @@
           mkStat('稽核筆數', Number(overview.total_7d || 0)),
           mkStat('拒絕率', `${deniedRate.toFixed(1)}%`),
           mkStat('高風險占比', `${highRiskRate.toFixed(1)}%`),
-          mkStat('dangerous / restricted', `${dangerousCount} / ${restrictedCount}`),
-          mkStat('拒絕（近24h/前24h）', `${denied24h} / ${deniedPrev24h}`),
+          mkStat('危險／受限', `${dangerousCount}／${restrictedCount}`),
+          mkStat('拒絕（近 24 小時／前 24 小時）', `${denied24h}／${deniedPrev24h}`),
         ];
       }
       const totalCount = rows.length;
@@ -356,8 +918,8 @@
         mkStat('稽核筆數', totalCount),
         mkStat('拒絕率', `${deniedRate.toFixed(1)}%`),
         mkStat('高風險占比', `${highRiskRate.toFixed(1)}%`),
-        mkStat('dangerous / restricted', `${dangerousCount} / ${restrictedCount}`),
-        mkStat('拒絕（近24h/前24h）', '-'),
+        mkStat('危險／受限', `${dangerousCount}／${restrictedCount}`),
+        mkStat('拒絕（近 24 小時／前 24 小時）', '無資料'),
       ];
     }
 
@@ -365,8 +927,8 @@
       const container = document.getElementById('tool-policy-anomaly');
       const overview = (toolPolicyOverview && typeof toolPolicyOverview === 'object') ? toolPolicyOverview : null;
       if (!overview) {
-        container.className = 'audit-anomaly-ok';
-        container.textContent = '近 24h 突增：無資料';
+        container.className = 'dashboard-caption audit-anomaly-ok';
+        container.textContent = '拒絕次數比較：無資料';
         return;
       }
       const isAnomaly = Boolean(overview.anomaly_spike_24h);
@@ -376,46 +938,65 @@
       const ratioText = (typeof ratioRaw === 'number' && Number.isFinite(ratioRaw)) ? `${ratioRaw.toFixed(2)}x` : 'n/a';
       const delta = Number(overview.denied_delta_24h || 0);
       const deltaSign = delta > 0 ? '+' : '';
-      if (isAnomaly) {
-        container.className = 'audit-anomaly-alert';
-        container.textContent = `近 24h 突增告警：拒絕 ${denied24h}（前24h ${deniedPrev24h}，變化 ${deltaSign}${delta}，倍率 ${ratioText}）`;
-      } else {
-        container.className = 'audit-anomaly-ok';
-        container.textContent = `近 24h 無異常突增：拒絕 ${denied24h}（前24h ${deniedPrev24h}，變化 ${deltaSign}${delta}，倍率 ${ratioText}）`;
-      }
+      const summaryLabel = isAnomaly ? '拒絕次數異常增加' : '拒絕次數未異常增加';
+      container.className = `dashboard-caption ${isAnomaly ? 'audit-anomaly-alert' : 'audit-anomaly-ok'}`;
+      container.textContent = `${summaryLabel}：近 24 小時 ${denied24h} 次，前 24 小時 ${deniedPrev24h} 次（${deltaSign}${delta}，${ratioText}）`;
     }
 
-    function renderTopRiskTools(rows, toolPolicyOverview) {
-      const container = document.getElementById('tool-policy-top-risk-tools');
+    function getTopRiskToolItems(rows, toolPolicyOverview) {
+      // 目的：取得高風險工具排行項目（名稱與次數），優先使用總覽彙總值。
+      // 為什麼：文字與圖表須共用同一份排行結果，避免兩處各自計算導致內容不一致。
       const overview = (toolPolicyOverview && typeof toolPolicyOverview === 'object') ? toolPolicyOverview : null;
       if (overview && Array.isArray(overview.top_risk_tools_7d)) {
-        const topItemsFromOverview = overview.top_risk_tools_7d
+        const itemsFromOverview = overview.top_risk_tools_7d
           .filter((item) => item && typeof item === 'object')
-          .map((item, index) => `${index + 1}. ${String(item.tool_name || '<unknown>')}（${Number(item.count || 0)}）`)
-          .slice(0, 5);
-        if (topItemsFromOverview.length > 0) {
-          container.textContent = `高風險工具 Top 5：${topItemsFromOverview.join('、')}`;
-          return;
-        }
+          .map((item) => ({ name: String(item.tool_name || '未知工具'), value: Number(item.count || 0) }));
+        if (itemsFromOverview.length > 0) return itemsFromOverview;
       }
       const riskRows = rows.filter((row) => {
         const risk = String(row.risk_level || '');
         return risk === 'dangerous' || risk === 'restricted';
       });
-      if (!riskRows.length) {
-        container.textContent = '高風險工具 Top N：目前無資料';
-        return;
-      }
       const counterMap = new Map();
       for (const row of riskRows) {
         const toolName = String(row.tool_name || '-');
         counterMap.set(toolName, Number(counterMap.get(toolName) || 0) + 1);
       }
-      const topItems = Array.from(counterMap.entries())
+      return Array.from(counterMap.entries())
         .sort((left, right) => Number(right[1]) - Number(left[1]))
-        .slice(0, 5)
-        .map(([toolName, count], index) => `${index + 1}. ${toolName}（${count}）`);
-      container.textContent = `高風險工具 Top 5：${topItems.join('、')}`;
+        .slice(0, TOP_RISK_TOOL_LIMIT)
+        .map(([toolName, count]) => ({ name: toolName, value: count }));
+    }
+
+    function renderTopRiskToolsChart(items) {
+      // 目的：以長條圖呈現高風險工具排行，說明文字由既有文字行與 aria-label 提供。
+      // 為什麼：次數差距用長條最易比較，但仍須保留文字排行供精確判讀。
+      const sortedItems = renderRankedBarChart({
+        chartKey: 'topRiskTools',
+        elementId: 'top-risk-tools-chart',
+        captionId: null,
+        items,
+        limit: TOP_RISK_TOOL_LIMIT,
+        unitLabel: '次數',
+        formatValue: (value) => formatChartNumber(value),
+        emptyMessage: '目前無高風險工具資料',
+      });
+      const chartEl = document.getElementById('top-risk-tools-chart');
+      if (!chartEl) return;
+      chartEl.setAttribute(
+        'aria-label',
+        sortedItems.length
+          ? `高風險工具排行：${sortedItems.map((item) => `${item.name} ${formatChartNumber(item.value)} 次`).join('、')}`
+          : '目前無高風險工具資料',
+      );
+      return sortedItems;
+    }
+
+    function renderTopRiskTools(rows, toolPolicyOverview) {
+      const container = document.getElementById('tool-policy-top-risk-tools');
+      const topItems = renderTopRiskToolsChart(getTopRiskToolItems(rows, toolPolicyOverview));
+      const ranking = topItems.map((item) => `${item.name} ${formatChartNumber(item.value)} 次`).join('、');
+      container.textContent = ranking ? `高風險工具排行：${ranking}` : '目前無高風險工具資料';
     }
 
     function renderToolExecutionAudits(payload) {
@@ -443,13 +1024,13 @@
         const detailRowId = `audit-detail-${String(row.id || '').replace(/[^a-zA-Z0-9_-]/g, '')}`;
         return `<tr>
           <td>${createdAt}</td>
-          <td>${row.tool_name || '-'}</td>
-          <td><span class="${getRiskClass(risk)}">${risk}</span></td>
-          <td>${status}</td>
-          <td>${denyReason}</td>
-          <td>${userText}</td>
+          <td>${escapeHtml(row.tool_name || '-')}</td>
+          <td><span class="${getRiskClass(risk)}">${formatLabel(AUDIT_RISK_LABELS, risk)}</span></td>
+          <td>${formatLabel(AUDIT_STATUS_LABELS, status)}</td>
+          <td>${escapeHtml(denyReason)}</td>
+          <td>${escapeHtml(userText)}</td>
           <td class="num">${costText}</td>
-          <td><span class="audit-detail-toggle" data-detail-row-id="${detailRowId}">查看</span></td>
+          <td><button class="audit-detail-toggle" type="button" aria-expanded="false" aria-controls="${detailRowId}" data-detail-row-id="${detailRowId}">查看</button></td>
         </tr>
         <tr id="${detailRowId}" class="audit-detail-row" style="display:none;">
           <td colspan="8"><pre class="audit-detail-pre">${escapedDetailBlock}</pre></td>
@@ -480,6 +1061,7 @@
           if (!targetRow) return;
           const isHidden = targetRow.style.display === 'none';
           targetRow.style.display = isHidden ? '' : 'none';
+          toggleNode.setAttribute('aria-expanded', String(isHidden));
           toggleNode.textContent = isHidden ? '收合' : '查看';
         });
       });
@@ -500,33 +1082,31 @@
       document.getElementById('llm-cost-policy-summary').innerHTML = [
         mkStat('政策總數', policyRows.length),
         mkStat('啟用政策', enabledCount),
-        mkStat('warn_only / hard_limit', `${warnOnlyCount} / ${hardLimitCount}`),
-        mkStat('本月告警（warned）', warnedCount),
-        mkStat('本月阻擋（blocked）', blockedCount),
+        mkStat('僅告警／強制上限', `${warnOnlyCount}／${hardLimitCount}`),
+        mkStat('所選月份告警', warnedCount),
+        mkStat('所選月份阻擋', blockedCount),
       ].join('');
+
+      renderCostBreakdownChart(breakdownRows, breakdownDimension);
 
       const breakdownContainer = document.getElementById('llm-cost-breakdown');
       if (!breakdownRows.length) {
         breakdownContainer.innerHTML = '<div class="mono">目前無對應維度的成本明細</div>';
       } else {
-        const nameHeader = breakdownDimension === 'group' ? '群組' : (breakdownDimension === 'user' ? '使用者' : '代理者');
+        const nameHeader = getBreakdownDimensionLabel(breakdownDimension);
         const htmlRows = breakdownRows.slice(0, 20).map((row) => {
-          const name = breakdownDimension === 'group'
-            ? (row.group_name || row.group_code || '-')
-            : (breakdownDimension === 'user'
-              ? (row.username || row.user_id || '-')
-              : (row.agent_name || row.agent_id || '-'));
+          const name = getCostBreakdownName(row, breakdownDimension);
           const turns = Number(row.turns || 0);
           const inputTokens = Number(row.input_tokens || 0);
           const outputTokens = Number(row.output_tokens || 0);
           const totalTokens = Number(row.total_tokens || 0);
           const costUsd = Number(row.cost_usd || 0).toFixed(6);
           return `<tr>
-            <td>${name}</td>
-            <td class="num">${turns}</td>
-            <td class="num">${inputTokens}</td>
-            <td class="num">${outputTokens}</td>
-            <td class="num">${totalTokens}</td>
+            <td>${escapeHtml(name)}</td>
+            <td class="num">${formatChartNumber(turns)}</td>
+            <td class="num">${formatChartNumber(inputTokens)}</td>
+            <td class="num">${formatChartNumber(outputTokens)}</td>
+            <td class="num">${formatChartNumber(totalTokens)}</td>
             <td class="num">${costUsd}</td>
           </tr>`;
         }).join('');
@@ -540,7 +1120,7 @@
                 <th class="num">輸入 Tokens</th>
                 <th class="num">輸出 Tokens</th>
                 <th class="num">總 Tokens</th>
-                <th class="num">Cost (USD)</th>
+                <th class="num">成本（USD）</th>
               </tr>
             </thead>
             <tbody>${htmlRows}</tbody>
@@ -550,7 +1130,7 @@
 
       const alertContainer = document.getElementById('llm-cost-alerts');
       if (!alertRows.length) {
-        alertContainer.innerHTML = '<div class="mono">本月尚無成本告警事件</div>';
+        alertContainer.textContent = '所選月份沒有成本告警事件';
         return;
       }
       const htmlRows = alertRows.slice(0, 10).map((row) => {
@@ -563,11 +1143,11 @@
         const statusClass = status === 'blocked' ? 'pill-dangerous' : 'pill-restricted';
         return `<tr>
           <td>${createdAt}</td>
-          <td>${scopeType}</td>
-          <td>${metricKey}</td>
+          <td>${escapeHtml(scopeType)}</td>
+          <td>${escapeHtml(metricKey)}</td>
           <td class="num">${threshold}%</td>
           <td class="num">${usagePercent}%</td>
-          <td><span class="${statusClass}">${status}</span></td>
+          <td><span class="${statusClass}">${formatLabel(COST_ALERT_LABELS, status)}</span></td>
         </tr>`;
       }).join('');
 
@@ -600,8 +1180,13 @@
     }
 
     async function loadOverview() {
-      const data = await api.get('/admin/dashboard/overview');
-      renderOverview(data);
+      try {
+        renderOverview(await api.get('/admin/dashboard/overview'));
+      } catch (error) {
+        backendServiceStatuses = {};
+        renderServiceStatuses();
+        throw error;
+      }
     }
 
     async function loadCostGovernance() {
@@ -630,8 +1215,7 @@
         await loadCostGovernance();
         statusNode.textContent = `已更新：${new Date().toLocaleTimeString()}`;
       } catch (error) {
-        statusNode.textContent = `更新失敗：${(error && error.message) || 'unknown'}`;
-        throw error;
+        statusNode.textContent = `更新失敗：${error?.message || '未知錯誤'}`;
       } finally {
         refreshButton.disabled = false;
       }
@@ -640,10 +1224,29 @@
     async function refreshWithGuard() {
       try {
         await loadOverview();
-        await loadToolExecutionAudits();
+      } catch (error) {
+        setOverviewUpdateStatus('interrupted', `總覽更新失敗：${error?.message || '未知錯誤'}`);
+      }
+    }
+
+    async function loadCostTab() {
+      const status = document.getElementById('cost-refresh-status');
+      status.textContent = '載入中…';
+      try {
         await loadCostGovernance();
-      } catch (e) {
-        document.getElementById('updated-at').textContent = `載入失敗：${(e && e.message) || 'unknown'}`;
+        status.textContent = '已載入';
+      } catch (error) {
+        status.textContent = `載入失敗：${error?.message || '未知錯誤'}`;
+      }
+    }
+
+    async function loadAuditTab() {
+      const output = document.getElementById('tool-policy-audits');
+      output.textContent = '載入中…';
+      try {
+        await loadToolExecutionAudits();
+      } catch (error) {
+        output.textContent = `載入失敗：${error?.message || '未知錯誤'}`;
       }
     }
 
@@ -672,7 +1275,13 @@
           try {
             const payload = JSON.parse(chunk.replace(/^data:\s*/, ''));
             if (payload && payload.type === 'overview' && payload.payload) {
+              overviewUpdateMode = 'live';
               renderOverview(payload.payload);
+            }
+            if (payload?.type === 'error') {
+              backendServiceStatuses = {};
+              renderServiceStatuses();
+              setOverviewUpdateStatus('interrupted', '即時資料暫不可用');
             }
           } catch {}
         }
@@ -682,30 +1291,46 @@
     async function runRealtimeOrFallback() {
       try {
         await connectRealtimeStream();
-      } catch (e) {
-        document.getElementById('updated-at').textContent = `即時串流中斷，改用輪詢：${(e && e.message) || 'unknown'}`;
+      } catch {
+        backendServiceStatuses = {};
+        renderServiceStatuses();
+        overviewUpdateMode = 'polling';
+        setOverviewUpdateStatus('interrupted', '即時串流中斷，改用定期更新');
         refreshWithGuard();
         setInterval(refreshWithGuard, 15000);
       }
     }
 
-    async function loadLogs(level = '') {
-      try {
-        let url = '/logs?limit=50';
-        if (level) {
-          url += `&level=${level}`;
-        }
-        const response = await api.get(url);
-        const container = document.getElementById('logs-list');
+    function buildLogQuery(level, limitInput) {
+      if (!limitInput.validity.valid) limitInput.value = limitInput.defaultValue;
+      const query = new URLSearchParams({ limit: limitInput.value });
+      if (level) query.set('level', level);
+      return query;
+    }
 
-        if (!Array.isArray(response.logs) || response.logs.length === 0) {
-          container.innerHTML = '<p>尚無日誌記錄</p>';
-          logsLoaded = true;
+    async function loadLogs() {
+      // 目的：依目前的級別與顯示筆數載入最新日誌。
+      // 為什麼：快速切換篩選時，較慢的舊回應不能覆蓋最新結果。
+      const requestId = ++latestLogsRequest;
+      const container = document.getElementById('logs-list');
+      const summary = document.getElementById('logs-summary');
+      const level = document.getElementById('level-filter').value;
+      const limitInput = document.getElementById('logs-limit');
+      const query = buildLogQuery(level, limitInput);
+      summary.textContent = '讀取中…';
+      container.textContent = '載入中…';
+      try {
+        const response = await api.get(`/logs?${query}`);
+        if (requestId !== latestLogsRequest) return;
+
+        if (!Array.isArray(response?.logs)) throw new Error('日誌回應格式不正確');
+        summary.textContent = `顯示 ${formatChartNumber(response.logs.length)} 筆`;
+        if (response.logs.length === 0) {
+          container.textContent = level ? '沒有符合此級別的日誌記錄' : '尚無日誌記錄';
           return;
         }
 
         container.innerHTML = `
-          <div class="table-wrap">
             <table class="logs">
               <thead>
                 <tr>
@@ -719,24 +1344,77 @@
               <tbody>
                 ${response.logs.map(log => `
                   <tr>
-                    <td>${new Date(log.timestamp).toLocaleString()}</td>
-                    <td>${log.level}</td>
-                    <td>${log.action}</td>
-                    <td>${log.resource_type || '-'}</td>
-                    <td>${log.user_id ? `${String(log.user_id).substring(0, 8)}...` : '-'}</td>
+                    <td>${log.timestamp ? escapeHtml(new Date(log.timestamp).toLocaleString('zh-TW')) : '—'}</td>
+                    <td>${renderLogLevel(log.level)}</td>
+                    <td>${escapeHtml(log.action || '-')}</td>
+                    <td>${escapeHtml(log.resource_type || '-')}</td>
+                    <td>${log.user_id ? `${escapeHtml(String(log.user_id).substring(0, 8))}...` : '-'}</td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
-          </div>
         `;
-        logsLoaded = true;
       } catch (e) {
-        document.getElementById('logs-list').innerHTML = `<p>載入失敗：${(e && e.message) || 'unknown'}</p>`;
+        if (requestId === latestLogsRequest) {
+          summary.textContent = '讀取失敗';
+          container.textContent = `載入失敗：${e?.message || '未知錯誤'}`;
+        }
+      }
+    }
+
+    function renderRuntimeLogLines(output, log) {
+      // 目的：用原始檔案行號標示每一行日誌。
+      // 為什麼：只顯示檔案尾端時，畫面順序不能拿來當作檔案行號。
+      const lines = document.createElement('div');
+      lines.className = 'runtime-log-lines';
+      log.content.split('\n').forEach((text, index) => {
+        const lineNumber = document.createElement('span');
+        lineNumber.className = 'runtime-log-line-number';
+        lineNumber.textContent = log.line_numbers?.[index] ?? log.first_line_number + index;
+        const lineText = document.createElement('span');
+        lineText.className = 'runtime-log-line-text';
+        lineText.textContent = text;
+        lines.append(lineNumber, lineText);
+      });
+      output.replaceChildren(lines);
+      output.scrollTop = output.scrollHeight;
+    }
+
+    async function loadRuntimeLogs() {
+      // 目的：更新後端執行日誌與讀取狀態。
+      // 為什麼：日誌以純文字顯示，避免將檔案內容解讀成網頁標記。
+      const output = document.getElementById('runtime-logs-output');
+      const summary = document.getElementById('runtime-logs-summary');
+      const requestId = ++latestRuntimeLogsRequest;
+      const level = document.getElementById('runtime-level-filter').value;
+      const query = buildLogQuery(level, document.getElementById('runtime-logs-limit'));
+      summary.textContent = '讀取中…';
+      output.textContent = '載入中…';
+      try {
+        const log = await api.get(`/logs/runtime?${query}`);
+        if (requestId !== latestRuntimeLogsRequest) return;
+        const messages = { unconfigured: '尚未設定後端執行日誌路徑', unavailable: '無法讀取後端執行日誌' };
+        const emptyMessage = level ? '沒有符合此級別的執行日誌' : '尚無執行日誌';
+        if (log.status === 'ok' && Number.isSafeInteger(log.first_line_number)) {
+          renderRuntimeLogLines(output, log);
+          const count = log.line_numbers?.length ?? log.content.split('\n').length;
+          const lastLine = log.line_numbers?.at(-1) ?? log.first_line_number + count - 1;
+          summary.textContent = `顯示 ${formatChartNumber(count)} 筆 · 檔案行號 ${formatChartNumber(log.first_line_number)}–${formatChartNumber(lastLine)}`;
+        } else {
+          output.textContent = log.status === 'ok' ? (log.content || emptyMessage) : (messages[log.status] || '未知狀態');
+          summary.textContent = log.status === 'ok' ? '顯示 0 筆' : '執行日誌未載入';
+        }
+      } catch (error) {
+        if (requestId === latestRuntimeLogsRequest) {
+          summary.textContent = '讀取失敗';
+          output.textContent = `載入失敗：${error?.message || '未知錯誤'}`;
+        }
       }
     }
 
     async function initializeDashboardPage() {
+      // 目的：初始化權限允許的分頁和事件。
+      // 為什麼：監控與日誌請求彼此獨立，監控載入不能阻擋日誌操作。
       const now = new Date();
       const monthText = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       const monthInput = document.getElementById('cost-month-filter');
@@ -746,70 +1424,60 @@
 
       const capabilities = await getCapabilities({ forceRefresh: true });
       hasMonitorPermission = hasAnyPermission(capabilities, ['dashboard.read']);
-      hasLogsPermission = hasAnyPermission(capabilities, ['logs.read']);
+      hasLogsPermission = hasAnyPermission(capabilities, ['logs.read', 'read_logs']);
       if (!hasMonitorPermission && !hasLogsPermission) {
         window.location.href = '/pages/chat.html';
         return;
       }
 
-      const monitorTab = document.getElementById('tab-monitor');
-      const logsTab = document.getElementById('tab-logs');
-
-      if (!hasMonitorPermission) {
-        monitorTab.style.display = 'none';
-        document.getElementById('monitor-panel').classList.remove('active');
-      } else {
-        monitorTab.addEventListener('click', () => setActiveTab('monitor'));
-        document.getElementById('refresh-btn').addEventListener('click', refreshWithGuard);
-        document.getElementById('cost-refresh-btn').addEventListener('click', async () => {
-          try {
-            await refreshCostGovernanceWithStatus();
-          } catch (error) {
-            document.getElementById('llm-cost-alerts').innerHTML = `<div class="mono">成本治理載入失敗：${(error && error.message) || 'unknown'}</div>`;
-          }
+      const canReadRuntimeLogs = capabilities.roles?.includes('admin') && hasAnyPermission(capabilities, ['logs.read']);
+      const tabPermissions = {
+        monitor: hasMonitorPermission, usage: hasMonitorPermission, cost: hasMonitorPermission,
+        audit: hasMonitorPermission, logs: hasLogsPermission, 'runtime-logs': canReadRuntimeLogs,
+      };
+      for (const [tabName, allowed] of Object.entries(tabPermissions)) {
+        if (!allowed) continue;
+        const tab = document.getElementById(`tab-${tabName}`);
+        tab.hidden = false;
+        tab.addEventListener('click', () => setActiveTab(tabName));
+      }
+      document.getElementById('dashboard-tab-bar').addEventListener('keydown', handleTabKeydown);
+      if (canReadRuntimeLogs) {
+        document.getElementById('runtime-level-filter').addEventListener('change', loadRuntimeLogs);
+        document.getElementById('runtime-logs-filters').addEventListener('submit', (event) => {
+          event.preventDefault();
+          loadRuntimeLogs();
         });
-        document.getElementById('cost-days-filter').addEventListener('change', async () => {
-          if (!hasLoadedCostGovernance) return;
-          await loadCostGovernance();
-        });
-        document.getElementById('cost-dimension-filter').addEventListener('change', async () => {
-          if (!hasLoadedCostGovernance) return;
-          await loadCostGovernance();
-        });
-        document.getElementById('cost-month-filter').addEventListener('change', async () => {
-          if (!hasLoadedCostGovernance) return;
-          await loadCostGovernance();
-        });
-        document.getElementById('audit-refresh-btn').addEventListener('click', async () => {
-          try {
-            await loadToolExecutionAudits();
-          } catch (error) {
-            document.getElementById('tool-policy-audits').innerHTML = `<div class="mono">稽核載入失敗：${(error && error.message) || 'unknown'}</div>`;
-          }
-        });
-        document.getElementById('audit-status-filter').addEventListener('change', async () => {
-          if (!hasLoadedToolAudits) return;
-          await loadToolExecutionAudits();
-        });
-        document.getElementById('audit-risk-filter').addEventListener('change', async () => {
-          if (!hasLoadedToolAudits) return;
-          await loadToolExecutionAudits();
-        });
-        await refreshWithGuard();
-        runRealtimeOrFallback();
       }
 
-      if (!hasLogsPermission) {
-        logsTab.style.display = 'none';
-        document.getElementById('logs-panel').classList.remove('active');
-      } else {
-        logsTab.addEventListener('click', () => setActiveTab('logs'));
-        document.getElementById('level-filter').addEventListener('change', (event) => {
-          loadLogs(event.target.value);
-        });
+      if (hasMonitorPermission) {
+        document.getElementById('monitor-toolbar').hidden = false;
+        document.getElementById('dashboard-agent-link').hidden = !hasAnyPermission(capabilities, ['read_agent', 'update_agent', 'create_agent']);
+        document.getElementById('dashboard-chat-link').hidden = !hasAnyPermission(capabilities, ['chat']);
+        document.getElementById('refresh-btn').addEventListener('click', refreshWithGuard);
+        document.getElementById('cost-refresh-btn').addEventListener('click', refreshCostGovernanceWithStatus);
+        for (const filterId of ['cost-days-filter', 'cost-dimension-filter', 'cost-month-filter']) {
+          document.getElementById(filterId).addEventListener('change', loadCostTab);
+        }
+        document.getElementById('audit-refresh-btn').addEventListener('click', loadAuditTab);
+        for (const filterId of ['audit-status-filter', 'audit-risk-filter']) {
+          document.getElementById(filterId).addEventListener('change', loadAuditTab);
+        }
+        renderServiceStatuses();
+        refreshFrontendStatus();
+        setInterval(refreshFrontendStatus, FRONTEND_HEALTH_INTERVAL_MS);
+      }
+
+      if (hasLogsPermission) {
+        document.getElementById('level-filter').addEventListener('change', loadLogs);
+        document.getElementById('logs-limit').addEventListener('change', loadLogs);
       }
 
       setActiveTab(hasMonitorPermission ? 'monitor' : 'logs');
+      if (hasMonitorPermission) {
+        await refreshWithGuard();
+        runRealtimeOrFallback();
+      }
     }
 
     initializeDashboardPage();

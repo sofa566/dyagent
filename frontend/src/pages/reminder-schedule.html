@@ -11,15 +11,15 @@
       --reminder-warning: #9f3f1b;
       --reminder-danger: #9b1c1c;
     }
-    .reminder-layout {
-      display: grid;
-      gap: 12px;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    }
+    .reminder-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 16px 0 12px; border-bottom: 1px solid var(--border-color); }
+    .reminder-tab { padding: 8px 12px; min-height: 40px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; }
+    .reminder-tab:hover { background: var(--bg-secondary); }
+    .reminder-tab[aria-selected="true"] { border-bottom-color: var(--primary-color); color: var(--primary-color); font-weight: 600; }
+    .reminder-tab:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
     .reminder-panel {
       border: 1px solid var(--border-color);
       border-radius: 12px;
-      background: #fff;
+      background: var(--card-bg);
       padding: 14px;
     }
     .panel-title {
@@ -41,7 +41,7 @@
       border-radius: 8px;
       padding: 8px 10px;
       font-size: 14px;
-      background: #fff;
+      background: var(--card-bg);
     }
     .filters textarea { width: 100%; min-height: 90px; }
     .summary-grid {
@@ -54,7 +54,7 @@
       border: 1px solid var(--border-color);
       border-radius: 10px;
       padding: 10px;
-      background: linear-gradient(180deg, #fff, #f9fcfb);
+      background: linear-gradient(180deg, var(--card-bg), var(--bg-color));
     }
     .summary-card .label { color: var(--text-secondary); font-size: 12px; }
     .summary-card .value { font-size: 22px; font-weight: 700; }
@@ -64,10 +64,10 @@
     .table-wrap { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 10px; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td { border-bottom: 1px solid var(--border-color); padding: 8px 10px; text-align: left; white-space: nowrap; }
-    th { background: #f5f8f7; color: #355; }
+    th { background: var(--bg-secondary); color: var(--text-primary); }
     tr:last-child td { border-bottom: none; }
     .policy-list { display: grid; gap: 10px; }
-    .policy-item { border: 1px solid var(--border-color); border-radius: 10px; padding: 10px; background: #fff; }
+    .policy-item { border: 1px solid var(--border-color); border-radius: 10px; padding: 10px; background: var(--card-bg); }
     .policy-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .policy-meta { font-size: 13px; color: var(--text-secondary); }
     .policy-switches { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 8px; }
@@ -96,7 +96,7 @@
     <div id="success-message" class="success-message"></div>
 
     <section class="reminder-panel">
-      <h3 class="panel-title">合規列表</h3>
+      <h3 class="panel-title">回報列表</h3>
       <div class="filters">
         <label for="compliance-date">日期</label>
         <input id="compliance-date" type="date">
@@ -106,7 +106,7 @@
           <option value="MORNING">早晨</option>
           <option value="EVENING">晚間</option>
         </select>
-        <button id="btn-load-compliance" class="btn btn-secondary">查詢合規</button>
+        <button id="btn-load-compliance" class="btn btn-secondary">查詢回報</button>
       </div>
       <div id="compliance-summary" class="summary-grid"></div>
       <div class="table-wrap">
@@ -118,7 +118,7 @@
               <th>晚間</th>
               <th>糖友血糖</th>
               <th>LINE 綁定</th>
-              <th>今日狀態</th>
+              <th>回報狀態</th>
             </tr>
           </thead>
           <tbody id="compliance-table-body"><tr><td colspan="6">尚未載入</td></tr></tbody>
@@ -126,7 +126,12 @@
       </div>
     </section>
 
-    <div class="reminder-layout">
+    <div class="reminder-tabs" id="reminder-tabs" role="tablist" aria-label="提醒派送管理">
+      <button id="reminder-tab-logs" class="reminder-tab" type="button" role="tab" aria-selected="true" aria-controls="reminder-panel-logs">派送紀錄</button>
+      <button id="reminder-tab-dispatch" class="reminder-tab" type="button" role="tab" aria-selected="false" aria-controls="reminder-panel-dispatch" tabindex="-1">手動派送</button>
+      <button id="reminder-tab-policy" class="reminder-tab" type="button" role="tab" aria-selected="false" aria-controls="reminder-panel-policy" tabindex="-1">Policy 管理</button>
+    </div>
+    <div id="reminder-panel-dispatch" role="tabpanel" aria-labelledby="reminder-tab-dispatch" hidden>
       <section class="reminder-panel">
         <h3 class="panel-title">手動派送</h3>
         <div class="filters">
@@ -142,7 +147,9 @@
         </div>
         <div id="dispatch-summary" class="summary-grid"></div>
       </section>
+    </div>
 
+    <div id="reminder-panel-logs" role="tabpanel" aria-labelledby="reminder-tab-logs">
       <section class="reminder-panel">
         <h3 class="panel-title">派送紀錄</h3>
         <div class="filters">
@@ -183,14 +190,16 @@
       </section>
     </div>
 
-    <section class="reminder-panel" style="margin-top: 12px;">
-      <h3 class="panel-title">Policy 管理</h3>
-      <div id="schedule-meta" class="muted-note">排程時間載入中...</div>
-      <div class="muted-note" style="margin-top:6px;">
-        文字框內顯示目前實際會送出的提醒內容，可直接修改並儲存。
-      </div>
-      <div id="policy-list" class="policy-list" style="margin-top:10px;"></div>
-    </section>
+    <div id="reminder-panel-policy" role="tabpanel" aria-labelledby="reminder-tab-policy" hidden>
+      <section class="reminder-panel">
+        <h3 class="panel-title">Policy 管理</h3>
+        <div id="schedule-meta" class="muted-note">排程時間載入中...</div>
+        <div class="muted-note" style="margin-top:6px;">
+          文字框內顯示目前實際會送出的提醒內容，可直接修改並儲存。
+        </div>
+        <div id="policy-list" class="policy-list" style="margin-top:10px;"></div>
+      </section>
+    </div>
   </main>
 
   <script type="module">
@@ -220,6 +229,44 @@
     function todayText() {
       return new Date().toISOString().slice(0, 10);
     }
+
+    const reminderTabs = [...document.querySelectorAll('#reminder-tabs [role="tab"]')];
+
+    function activateReminderTab(selectedTab) {
+      for (const tab of reminderTabs) {
+        const isSelected = tab === selectedTab;
+        tab.setAttribute('aria-selected', String(isSelected));
+        tab.tabIndex = isSelected ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = !isSelected;
+      }
+    }
+
+    function handleReminderTabKeydown(event) {
+      // 目的：讓方向鍵移動焦點，並用 Enter 或空白鍵切換分頁。
+      // 為什麼：鍵盤操作不應觸發派送，也不能把焦點移到隱藏內容。
+      const currentIndex = reminderTabs.indexOf(event.target);
+      if (currentIndex < 0) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        activateReminderTab(event.target);
+        return;
+      }
+      const tabCount = reminderTabs.length;
+      const destinations = {
+        ArrowLeft: (currentIndex + tabCount - 1) % tabCount,
+        ArrowRight: (currentIndex + 1) % tabCount,
+        Home: 0,
+        End: tabCount - 1,
+      };
+      if (!Object.hasOwn(destinations, event.key)) return;
+      event.preventDefault();
+      reminderTabs[destinations[event.key]].focus();
+    }
+
+    for (const tab of reminderTabs) {
+      tab.addEventListener('click', () => activateReminderTab(tab));
+    }
+    document.getElementById('reminder-tabs').addEventListener('keydown', handleReminderTabKeydown);
 
     function escapeHtml(rawText) {
       return String(rawText || '')
@@ -429,7 +476,7 @@
       try {
         await loadCompliance();
       } catch (error) {
-        showError(error.message || '查詢合規失敗');
+        showError(error.message || '查詢回報失敗');
       }
     });
 

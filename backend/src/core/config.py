@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = 'dyagent'
     VERSION: str = '0.1.0'
     DEBUG: bool = True
+    BACKEND_LOG_FILE: str = ''
 
     DATABASE_URL: str = 'postgresql://user:password@localhost:5432/dyagent'
 
@@ -89,6 +90,7 @@ class Settings(BaseSettings):
     LINE_RENAL_COMPANION_AGENT_ID: str = ''
     LINE_RENAL_COMPANION_AGENT_NAME: str = '腎友陪伴'
     LINE_LAYA_BASE_URL: str = ''
+    DASHBOARD_LAYA_BASE_URL: str = ''
     LINE_LAYA_ENDPOINT_PATH: str = '/v1/systemone'
     LINE_LAYA_TIMEOUT_SECONDS: int = 3
     LINE_LAYA_SCOPE_THRESHOLD: float = 0.6

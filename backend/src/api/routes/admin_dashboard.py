@@ -17,6 +17,7 @@ from src.middleware.auth import get_current_user
 from src.middleware.rbac import require_permission
 from src.models import Agent, Conversation, LlmTurn, Message, ToolExecutionAudit, User
 from src.models.events import EventPart
+from src.services.dashboard_health_service import get_dashboard_dependency_statuses
 from src.services.qdrant_service import qdrant_service
 from src.services.redis_service import redis_service
 
@@ -363,6 +364,8 @@ async def _build_overview(db: Session) -> dict:
             "database": "ok" if db_ok else "down",
             "redis": "ok" if redis_ok else "down",
             "qdrant": "ok" if qdrant_ok else "down",
+            "backend": "ok",
+            **await get_dashboard_dependency_statuses(),
         },
         "resources": {
             "cpu": {

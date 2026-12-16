@@ -34,7 +34,7 @@ jobs:
         run: pip install -r backend/requirements.txt
 
       - name: Ruff check
-        run: ruff check .
+        run: ruff check . --extend-exclude .opencode/skills
 
       - name: Initialize CI database schema
         working-directory: backend

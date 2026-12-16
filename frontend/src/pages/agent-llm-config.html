@@ -12,7 +12,7 @@
       border: 1px solid var(--border-color);
       border-radius: var(--radius);
       font-size: 1rem;
-      background: #fff;
+      background: var(--card-bg);
     }
 
     .inline-select:focus {
@@ -37,8 +37,8 @@
     </div>
     <div id="error-message" class="error-message"></div>
     <div id="success-message" class="success-message"></div>
-    <div id="permission-hint" class="card" style="display:none;margin-bottom:1rem;background:#fff8e6;border-color:#f0d28c;color:#7a5c19;"></div>
-    <div class="card" style="margin-bottom:1rem;background:#f5fbff;border-color:#b7dfff;color:#0f4c75;">
+    <div id="permission-hint" class="card" style="display:none;margin-bottom:1rem;background:var(--alert-warning-bg);border-color:var(--border-color);color:var(--alert-warning-text);"></div>
+    <div class="card" style="margin-bottom:1rem;background:var(--accent-bg);border-color:var(--border-color);color:var(--text-primary);">
       工具與資料集已改為全域治理：不再綁定到 Agent。工具執行由 execution_policy 控管，資料集存取由 entity.dataset.* 權限控管。
     </div>
 
