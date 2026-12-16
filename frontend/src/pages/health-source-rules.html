@@ -6,16 +6,15 @@
   <title>搜尋網站維護 - dyagent</title>
   <link rel="stylesheet" href="/styles/main.css">
   <style>
-    body { background: #f5f8fb; }
-    .panel { border: 1px solid var(--border-color); border-radius: 12px; background: #fff; padding: 14px; margin-bottom: 12px; }
+    .panel { border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg); padding: 14px; margin-bottom: 12px; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
     .row input, .row select { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
     .table-wrap { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 10px; }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 8px 10px; border-bottom: 1px solid var(--border-color); text-align: left; white-space: nowrap; }
-    th { background: #f5f8f7; }
-    .tag-trusted { color: #17634f; font-weight: 700; }
-    .tag-blocked { color: #9b1c1c; font-weight: 700; }
+    th { background: var(--bg-secondary); }
+    .tag-trusted { color: var(--alert-success-text); font-weight: 700; }
+    .tag-blocked { color: var(--alert-error-text); font-weight: 700; }
     #rules-table-body .rule-input,
     #rules-table-body .rule-select {
       border: 1px solid var(--border-color);
@@ -23,10 +22,10 @@
       padding: 8px 10px;
       font-size: 14px;
       line-height: 1.4;
-      background: #fff;
+      background: var(--card-bg);
       box-sizing: border-box;
     }
-    .col-domain .rule-input { width: 260px; font-family: "SFMono-Regular", Consolas, monospace; background: #f9fbff; }
+    .col-domain .rule-input { width: 260px; font-family: "SFMono-Regular", Consolas, monospace; background: var(--bg-color); }
     .rule-toggle {
       border: 1px solid var(--border-color);
       border-radius: 999px;
@@ -34,18 +33,22 @@
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
-      background: #fff;
+      background: var(--card-bg);
       white-space: nowrap;
     }
-    .rule-toggle-policy-trusted { border-color: #7fb99e; background: #e9f7ef; color: #17634f; }
-    .rule-toggle-policy-blocked { border-color: #d9a2a2; background: #fdeeee; color: #9b1c1c; }
-    .rule-toggle-enabled-true { border-color: #8fc9ad; background: #eef9f3; color: #1c6449; }
-    .rule-toggle-enabled-false { border-color: #e3bf92; background: #fff5ea; color: #8a4b0f; }
-    .col-note .rule-input { width: 260px; border-color: #d4dbe5; background: #fafcff; }
+    .rule-toggle-policy-trusted, .rule-toggle-enabled-true { border-color: var(--border-color); background: var(--alert-success-bg); color: var(--alert-success-text); }
+    .rule-toggle-policy-blocked { border-color: var(--border-color); background: var(--alert-error-bg); color: var(--alert-error-text); }
+    .rule-toggle-enabled-false { border-color: var(--border-color); background: var(--alert-warning-bg); color: var(--alert-warning-text); }
+    .col-note .rule-input { width: 260px; border-color: var(--border-color); background: var(--bg-color); }
+    .container.source-rules-page { padding-top: 18px; max-width: 1080px; }
+    .source-rules-embedded { background: var(--card-bg); }
+    .source-rules-embedded .source-rules-page { margin: 0; padding: 0; }
+    #rule-domain { min-width: min(360px, 100%); }
+    #rule-note { min-width: min(420px, 100%); }
   </style>
 </head>
 <body>
-  <main class="container" style="padding-top:18px; max-width: 1080px;">
+  <main class="container source-rules-page">
     <div class="actions">
       <h2>搜尋網站維護</h2>
       <button id="btn-refresh" class="btn">重新整理</button>
@@ -57,7 +60,7 @@
       <h3>新增規則</h3>
       <div class="row">
         <label for="rule-domain">網域／網址前綴</label>
-        <input id="rule-domain" type="text" placeholder="例如 health.gov.tw 或 https://kidneyeducation.com/Chinese/" style="min-width: 360px;">
+        <input id="rule-domain" type="text" placeholder="例如 health.gov.tw 或 https://kidneyeducation.com/Chinese/">
         <label for="rule-policy">規則</label>
         <select id="rule-policy">
           <option value="trusted">trusted（白名單）</option>
@@ -71,7 +74,7 @@
       </div>
       <div class="row">
         <label for="rule-note">備註</label>
-        <input id="rule-note" type="text" placeholder="可留空" style="min-width: 420px;">
+        <input id="rule-note" type="text" placeholder="可留空">
         <button id="btn-create-rule" class="btn btn-primary">新增規則</button>
       </div>
     </section>
@@ -97,6 +100,9 @@
 
   <script type="module">
     import { api, auth, showError, showSuccess, getCapabilities, hasAnyPermission } from '/main.js';
+
+    const isEmbedded = window.self !== window.top;
+    document.body.classList.toggle('source-rules-embedded', isEmbedded);
 
     if (!auth.isAuthenticated()) {
       window.location.href = '/pages/login.html';
@@ -274,9 +280,7 @@
       await loadRules();
     })().catch((error) => {
       showError(error.message || '初始化失敗');
-      setTimeout(() => {
-        window.close();
-      }, 1200);
+      if (!isEmbedded) setTimeout(() => window.close(), 1200);
     });
   </script>
 </body>

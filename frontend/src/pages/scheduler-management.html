@@ -13,7 +13,7 @@
     .scheduler-panel {
       border: 1px solid var(--border-color);
       border-radius: 12px;
-      background: #fff;
+      background: var(--card-bg);
       padding: 14px;
       margin-bottom: 12px;
     }
@@ -42,13 +42,13 @@
       border-radius: 8px;
       padding: 8px 10px;
       font-size: 14px;
-      background: #fff;
+      background: var(--card-bg);
     }
     .filters textarea { width: 100%; min-height: 90px; }
     .table-wrap { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 10px; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td { border-bottom: 1px solid var(--border-color); padding: 8px 10px; text-align: left; white-space: nowrap; }
-    th { background: #f5f8f7; color: #355; }
+    th { background: var(--bg-secondary); color: var(--text-primary); }
     tr:last-child td { border-bottom: none; }
     .status-ok { color: var(--scheduler-accent); }
     .status-warn { color: var(--scheduler-warning); }
@@ -56,23 +56,23 @@
       display: inline-flex;
       align-items: center;
       border: 1px solid #d87a22;
-      color: #8a3f00;
-      background: #fff3e6;
+      color: var(--alert-warning-text);
+      background: var(--alert-warning-bg);
       border-radius: 999px;
       padding: 2px 8px;
       font-size: 12px;
       margin-right: 6px;
     }
     .btn-status-enabled {
-      background: #e8f8ef;
+      background: var(--alert-success-bg);
       border-color: #2f8f57;
-      color: #1f6b40;
+      color: var(--alert-success-text);
       font-weight: 600;
     }
     .btn-status-disabled {
-      background: #fff4e8;
+      background: var(--alert-warning-bg);
       border-color: #bf6d1d;
-      color: #8a4a12;
+      color: var(--alert-warning-text);
       font-weight: 600;
     }
     .modal-backdrop {
@@ -92,7 +92,7 @@
       overflow: auto;
       border-radius: 12px;
       border: 1px solid var(--border-color);
-      background: #fff;
+      background: var(--card-bg);
       padding: 14px;
     }
     .modal-header {

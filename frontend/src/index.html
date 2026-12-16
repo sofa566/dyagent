@@ -7,27 +7,31 @@
   <link rel="stylesheet" href="/styles/main.css">
 </head>
 <body>
-  <div id="app">
-    <nav class="navbar">
-      <div class="nav-brand">
-        <h1>dyagent</h1>
-      </div>
-      <div class="nav-menu">
-        <a href="/pages/dashboard.html">儀表板</a>
-        <a href="/pages/agent-list.html">代理者</a>
-        <a href="/pages/chat.html">聊天</a>
-        <a href="/pages/login.html" id="auth-link">登入</a>
-      </div>
-    </nav>
-    <main class="container">
-      <h2>歡迎使用 dyagent</h2>
-      <p>動態代理者創建系統</p>
-      <div class="actions">
-        <a href="/pages/create-agent.html" class="btn btn-primary">創建代理者</a>
-        <a href="/pages/agent-list.html" class="btn btn-secondary">查看代理者</a>
-      </div>
-    </main>
-  </div>
-  <script type="module" src="/main.js"></script>
+  <main class="container">
+    <h1>dyagent</h1>
+    <p>正在開啟系統。若未自動跳轉，請前往<a href="/pages/login.html">登入頁</a>。</p>
+  </main>
+  <script type="module">
+    import { api, auth, resolveDefaultPageByCapabilities } from '/main.js';
+
+    const LOGIN_PAGE = '/pages/login.html';
+
+    async function openEntryPage() {
+      // 目的：依登入狀態導向登入頁或有權限的功能頁。
+      // 為什麼：根目錄不直接顯示需要權限的管理操作，也不採用快取的權限。
+      if (!auth.isAuthenticated()) {
+        window.location.replace(LOGIN_PAGE);
+        return;
+      }
+      try {
+        const capabilities = await api.get('/me/capabilities');
+        window.location.replace(resolveDefaultPageByCapabilities(capabilities));
+      } catch {
+        window.location.replace(LOGIN_PAGE);
+      }
+    }
+
+    openEntryPage();
+  </script>
 </body>
 </html>

@@ -49,7 +49,7 @@
 
     /* 測試區 */
     .test-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-    .test-tabs .btn.active { background: var(--primary-color); color: #fff; }
+    .test-tabs .btn.active { background: var(--primary-action); color: #fff; }
     .test-result {
       background: var(--bg-secondary);
       border: 1px solid var(--border-color);
@@ -684,8 +684,8 @@
           const ok = !!d.ok;
           const ms = typeof d.duration_ms === 'number' ? d.duration_ms : '-';
           const statusBadge = ok
-            ? '<span style="color:#16a34a;">成功</span>'
-            : '<span style="color:#dc2626;">失敗</span>';
+        ? '<span style="color:var(--alert-success-text);">成功</span>'
+        : '<span style="color:var(--alert-error-text);">失敗</span>';
           return `<tr>
             <td>${x.timestamp || '-'}</td>
             <td>${statusBadge}</td>

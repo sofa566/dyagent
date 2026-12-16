@@ -14,10 +14,10 @@
       --portal-navy-700: #153c50;
       --portal-teal-700: #087f8c;
       --portal-teal-600: #0d93a0;
-      --portal-border: #cfe1e4;
-      --portal-bg: #ecf3f6;
-      --text-main: #143848;
-      --text-sub: #648089;
+      --portal-border: light-dark(#cfe1e4, #41506a);
+      --portal-bg: light-dark(#ecf3f6, #0f172a);
+      --text-main: light-dark(#143848, #eaf0f9);
+      --text-sub: light-dark(#4f6c74, #b7c4d8);
     }
     body {
       margin: 0;
@@ -623,6 +623,17 @@
         width: 100%;
       }
     }
+    .persona-switch, .stat-card, .panel, .task-item, .loading, .empty { background: var(--card-bg); }
+    .toolbar .btn, .task-cta, .flow-card, .panel-chip, .trend-note { background: var(--bg-secondary); color: var(--text-primary); }
+    .stat-card strong, .panel h3, .task-item strong, .flow-card strong { color: var(--text-primary); }
+    .persona-switch span, .stat-card span, .stat-card em, .trend-legend,
+    .task-item span, .task-item .icon, .flow-card span, .arrow, .loading, .empty { color: var(--text-sub); }
+    .stat-icon, .video-card { background: var(--accent-bg); color: var(--primary-color); }
+    .video-card strong, .video-card span, .video-card p { color: var(--text-primary); }
+    .alert-bar { background: var(--alert-error-bg); color: var(--alert-error-text); }
+    .alert-bar p { color: var(--alert-error-text); }
+    .authorization { color: var(--alert-success-text); }
+    .task-item.done, .safety-note { background: var(--alert-success-bg); color: var(--alert-success-text); }
   </style>
 </head>
 <body>

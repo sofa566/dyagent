@@ -95,7 +95,6 @@ LEGACY_PERMISSION_KEYS = [
     'health_education.content.schedule',
     'health_education.log.read',
     'health_education.import.mcp',
-    'health_education.import.manual',
     'health_education.source_rule.read',
     'health_education.source_rule.create',
     'health_education.source_rule.update',

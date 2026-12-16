@@ -7,8 +7,8 @@
   <link rel="stylesheet" href="/styles/main.css">
   <style>
     .tab-bar { display: inline-flex; border: 1px solid var(--border-color); border-radius: var(--radius); overflow: hidden; margin: 10px 0; }
-    .tab-btn { border: none; background: #fff; color: var(--text-secondary); padding: 8px 14px; cursor: pointer; }
-    .tab-btn.active { background: var(--primary-color); color: #fff; }
+    .tab-btn { border: none; background: var(--card-bg); color: var(--text-secondary); padding: 8px 14px; cursor: pointer; }
+    .tab-btn.active { background: var(--primary-action); color: #fff; }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
     .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
@@ -16,21 +16,21 @@
     .muted { color: var(--text-secondary); font-size: 0.9rem; }
     .inline-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .checkbox-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 10px; margin-top: 6px; }
-    .binding-tree { background: #fff; }
+    .binding-tree { background: var(--card-bg); }
     .scrollable { max-height: 260px; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px; padding: 8px; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 0.86rem; }
     .tree-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .tree { border: 1px solid var(--border-color); border-radius: var(--radius); padding: 10px; max-height: 320px; overflow: auto; background: #fff; }
+    .tree { border: 1px solid var(--border-color); border-radius: var(--radius); padding: 10px; max-height: 320px; overflow: auto; background: var(--card-bg); }
     .tree details { border: 1px solid #edf2f7; border-radius: 8px; padding: 6px 8px; margin-bottom: 8px; }
     .tree summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; }
     .tree summary::-webkit-details-marker { display: none; }
     .tree-children { margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 10px; }
     .tree-search { margin-bottom: 8px; }
-    .perm-chip { display: inline-block; background: #e2e8f0; color: #334155; border-radius: 999px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: 0.78rem; }
+    .perm-chip { display: inline-block; background: var(--bg-secondary); color: var(--text-primary); border-radius: 999px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: 0.78rem; }
     #role-modal .modal-content { max-height: calc(100vh - 32px); overflow-y: auto; }
-    #role-modal .actions { position: sticky; bottom: 0; background: #fff; padding-top: 10px; }
+    #role-modal .actions { position: sticky; bottom: 0; background: var(--card-bg); padding-top: 10px; }
     #group-modal .modal-content { max-height: calc(100vh - 32px); overflow-y: auto; }
-    #group-modal .actions { position: sticky; bottom: 0; background: #fff; padding-top: 10px; }
+    #group-modal .actions { position: sticky; bottom: 0; background: var(--card-bg); padding-top: 10px; }
     .picker-table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--border-color); border-radius: var(--radius); }
     .access-list-table { width: 100%; table-layout: fixed; }
     .access-list-table .col-code { width: 14%; }
@@ -42,7 +42,7 @@
     .permission-summary { color: var(--text-secondary); font-size: 0.86rem; line-height: 1.5; margin-bottom: 6px; }
     .permission-summary strong { color: var(--text-primary); }
     .btn-inline-view { padding: 4px 10px; font-size: 0.78rem; line-height: 1.2; }
-    .permission-viewer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; padding: 10px; border: 1px solid var(--border-color); border-radius: var(--radius); background: #f8fafc; }
+    .permission-viewer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; padding: 10px; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-color); }
     .permission-inline-viewer .treejs-node__disabled { color: var(--text-primary); cursor: default; }
     .permission-inline-viewer .treejs-node__disabled .treejs-label { color: var(--text-primary); }
     .permission-inline-viewer .treejs-node__disabled .treejs-switcher:before { border-top-color: rgba(30, 41, 59, 0.72); }
@@ -367,7 +367,6 @@
           { label: 'health_education.content.schedule', key: 'health_education.content.schedule' },
           { label: 'health_education.log.read', key: 'health_education.log.read' },
           { label: 'health_education.import.mcp', key: 'health_education.import.mcp' },
-          { label: 'health_education.import.manual', key: 'health_education.import.manual' },
           { label: 'health_education.source_rule.read', key: 'health_education.source_rule.read' },
           { label: 'health_education.source_rule.create', key: 'health_education.source_rule.create' },
           { label: 'health_education.source_rule.update', key: 'health_education.source_rule.update' },

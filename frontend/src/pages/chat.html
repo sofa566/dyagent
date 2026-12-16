@@ -9,7 +9,15 @@
     /* 整體字體 */
     body { font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif; }
 
-    .chat-layout { display: grid; grid-template-columns: 280px 1fr; gap: 16px; min-height: calc(100vh - 220px); height: calc(100vh - 220px); }
+    .chat-page { max-width: 1440px; width: 100%; margin-block: 16px; }
+    .chat-page-header { margin-bottom: 12px; }
+    .chat-page-header h2 { font-size: 1.5rem; font-weight: 600; }
+    .chat-layout { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 16px; min-height: 0; }
+    .chat-page :is(button, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    @media (min-height: 600px) {
+      body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
+      .chat-page { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+    }
 
     /* sidebar 改善 */
     .sidebar {
@@ -17,66 +25,86 @@
       border: 1px solid var(--border-color);
       border-radius: var(--radius);
       padding: 0.75rem;
-      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
     }
     .sidebar h3 { margin-bottom: 0.5rem; font-size: 1rem; }
-    .conv-list { list-style: none; margin: 0; padding: 0; }
+    .chat-sidebar-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .chat-sidebar-header h3 { margin: 0; }
+    .chat-history-actions { display: flex; gap: 8px; }
+    .chat-history-toggle { display: none; }
+    .chat-history-items { display: flex; flex-direction: column; min-height: 0; }
+    .conv-list { list-style: none; margin: 0; padding: 4px; min-height: 0; overflow-y: auto; }
     .conv-item {
-      padding: 0.55rem 0.65rem;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 4px;
+      padding: 4px;
       border-radius: 10px;
-      cursor: pointer;
       border: 1px solid transparent;
       transition: background 0.15s;
     }
-    .conv-item:hover { background: #f1f5ff; }
-    .conv-item.active { background: #eef2ff; border-color: #c7d2fe; }
-    .conv-title { font-weight: 600; font-size: 0.95rem; }
-    .conv-meta { color: var(--text-secondary); font-size: 0.8rem; }
+    .conv-select { display: block; width: 100%; min-height: 44px; border: 0; border-radius: 6px; padding: 4px 8px; text-align: start; color: var(--text-primary); background: transparent; font: inherit; cursor: pointer; }
+    .conv-item:hover { background: var(--accent-bg); }
+    .conv-item.active { background: var(--accent-selected-bg); border-color: var(--border-color); }
+    .conv-title { display: block; font-weight: 600; font-size: 0.95rem; overflow-wrap: anywhere; }
+    .conv-meta { display: block; color: var(--text-secondary); font-size: 0.8rem; }
 
-    .chat-container { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+    .chat-container { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; }
+    @media (max-height: 599px) {
+      .chat-container { height: 32rem; }
+      .conv-list { max-height: 29rem; }
+    }
 
     /* 聊天訊息區背景 */
     .chat-messages {
       flex: 1;
       overflow-y: auto;
-      padding: 1rem;
-      background: #f8f9fc;
+      padding: 16px max(16px, calc((100% - 52rem) / 2));
+      background: var(--card-bg);
       border: 1px solid var(--border-color);
       border-radius: var(--radius);
       min-height: 0;
-      margin-bottom: 0.5rem;
+      margin-bottom: 8px;
     }
 
     /* 訊息氣泡 */
     .message {
-      margin-bottom: 1.25rem;
-      padding: 0.85rem 1.1rem;
-      border-radius: 16px;
-      max-width: 78%;
+      margin-bottom: 16px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      max-width: 100%;
       line-height: 1.6;
       font-size: 0.95rem;
+      overflow-wrap: anywhere;
     }
     .message.user {
-      background: linear-gradient(135deg, #4f46e5, #6366f1);
-      color: white;
-      margin-left: auto;
-      border-bottom-right-radius: 4px;
-      box-shadow: 0 2px 8px rgba(99,102,241,0.25);
+      width: fit-content;
+      max-width: min(85%, 42rem);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      margin-inline-start: auto;
     }
     .message.assistant {
-      background: var(--card-bg);
-      border: 1px solid var(--border-color);
-      border-bottom-left-radius: 4px;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+      padding-inline: 0;
+      border-bottom: 1px solid var(--border-color);
+      border-radius: 0;
     }
+    .message-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 4px; color: var(--text-secondary); font-size: 0.8125rem; }
+    .message-meta strong { color: var(--text-primary); font-weight: 600; }
+    .message-time { font-variant-numeric: tabular-nums; }
+    .chat-placeholder { max-width: 32rem; margin: 16px auto; padding: 12px 16px; border: 1px solid var(--border-color); border-radius: var(--radius); color: var(--text-secondary); text-align: center; }
+    .chat-placeholder.is-error { color: var(--alert-error-text); }
 
     /* 輸入區 */
     .chat-input {
-      display: flex;
-      gap: 0.75rem;
-      align-items: flex-end;
-      position: sticky;
-      bottom: 0;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 4px 8px;
+      align-items: end;
+      flex: none;
       background: var(--card-bg);
       padding: 0.75rem;
       border-top: 1px solid var(--border-color);
@@ -84,11 +112,12 @@
       z-index: 4;
     }
     .chat-input textarea {
-      flex: 1;
+      width: 100%;
+      min-width: 0;
       resize: none;
       border-radius: 12px;
       padding: 0.6rem 0.9rem;
-      font-size: 0.95rem;
+      font-size: 1rem;
       line-height: 1.5;
       max-height: 120px;
       overflow-y: auto;
@@ -96,13 +125,9 @@
       transition: border-color 0.2s;
       font-family: inherit;
     }
-    .chat-input textarea:focus {
-      outline: none;
-      border-color: #6366f1;
-      box-shadow: 0 0 0 3px rgba(99,102,241,0.1);
-    }
+    .chat-shortcuts { grid-column: 2 / -1; font-size: 0.8125rem; color: var(--text-secondary); }
     .btn-send {
-      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      background: var(--primary-action);
       color: white;
       border: none;
       border-radius: 12px;
@@ -112,29 +137,30 @@
       white-space: nowrap;
       transition: opacity 0.2s;
       align-self: flex-end;
+      min-height: 44px;
     }
     .btn-send:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-send:hover:not(:disabled) { opacity: 0.9; }
 
     .chat-input-left { position: relative; }
     .btn-plus {
-      width: 38px;
-      height: 38px;
+      width: 44px;
+      height: 44px;
       border: 1px solid var(--border-color);
-      background: #fff;
+      background: var(--card-bg);
       border-radius: 10px;
       font-size: 1.2rem;
       line-height: 1;
       cursor: pointer;
-      color: #334155;
+      color: var(--text-primary);
     }
-    .btn-plus:hover { background: #f8fafc; }
+    .btn-plus:hover { background: var(--bg-secondary); }
     .attach-popover {
       position: absolute;
       left: 0;
-      bottom: 46px;
+      bottom: 52px;
       min-width: 180px;
-      background: #fff;
+      background: var(--card-bg);
       border: 1px solid var(--border-color);
       border-radius: 10px;
       box-shadow: var(--shadow-lg);
@@ -154,7 +180,7 @@
       color: var(--text-primary);
       font-size: 0.9rem;
     }
-    .attach-popover button:hover { background: #f1f5f9; }
+    .attach-popover button:hover { background: var(--bg-secondary); }
     .chat-attachments {
       display: flex;
       flex-wrap: wrap;
@@ -162,16 +188,17 @@
       margin: 0.25rem 0 0.5rem;
       min-height: 1px;
     }
+    .chat-attachments:empty { display: none; }
     .chat-attachment-chip {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: #eef2ff;
-      color: #3730a3;
+      background: var(--accent-bg);
+      color: var(--primary-color);
       border-radius: 999px;
       padding: 4px 10px;
       font-size: 0.8rem;
-      border: 1px solid #c7d2fe;
+      border: 1px solid var(--border-color);
     }
     .chat-attachment-chip button {
       border: none;
@@ -194,7 +221,7 @@
     .attach-dialog-backdrop.open { display: flex; }
     .attach-dialog {
       width: min(520px, 92vw);
-      background: #fff;
+      background: var(--card-bg);
       border-radius: 12px;
       border: 1px solid var(--border-color);
       box-shadow: var(--shadow-lg);
@@ -208,7 +235,7 @@
       border: 1px solid var(--border-color);
       border-radius: 8px;
       padding: 8px;
-      background: #f8fafc;
+      background: var(--bg-color);
     }
     .dataset-item {
       display: flex;
@@ -217,18 +244,20 @@
       padding: 6px;
       border-radius: 6px;
     }
-    .dataset-item:hover { background: #e2e8f0; }
+    .dataset-item:hover { background: var(--bg-secondary); }
 
     .agent-selector {
-      margin-bottom: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
     }
-    .conv-actions { position: relative; }
-    .conv-menu-trigger { padding: 2px 8px; line-height: 1; }
+    .agent-selector select { min-height: 40px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--card-bg); color: var(--text-primary); font: inherit; }
+    .conv-actions { display: grid; justify-items: end; }
+    .conv-menu-trigger { padding: 4px 8px; min-width: 44px; min-height: 44px; line-height: 1; background: transparent; color: var(--text-secondary); }
     .conv-menu {
-      position: absolute;
-      top: 28px;
-      right: 0;
-      background: #fff;
+      margin-top: 4px;
+      background: var(--card-bg);
       border: 1px solid var(--border-color);
       border-radius: 8px;
       box-shadow: var(--shadow-lg);
@@ -248,26 +277,26 @@
       cursor: pointer;
       color: var(--text-primary);
     }
-    .conv-menu button:hover { background: #f1f5f9; }
-    .conv-menu .danger { color: #b91c1c; }
+    .conv-menu button:hover { background: var(--bg-secondary); }
+    .conv-menu .danger { color: var(--alert-error-text); }
 
     /* JSON syntax highlight */
     .json { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
-    .json .json-key { color: #6b7280; }
-    .json .json-string { color: #0ea5e9; }
-    .json .json-number { color: #d97706; }
-    .json .json-boolean { color: #c0392b; }
-    .json .json-null { color: #64748b; font-style: italic; }
+    .json .json-key { color: var(--text-secondary); }
+    .json .json-string { color: var(--primary-color); }
+    .json .json-number { color: var(--alert-warning-text); }
+    .json .json-boolean { color: var(--alert-error-text); }
+    .json .json-null { color: var(--text-secondary); font-style: italic; }
 
     /* Tool card badges/alerts */
     .tool-badge { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; background: #9ca3af; }
     .tool-badge.running { background: #f59e0b; }
     .tool-badge.ok { background: #198754; }
     .tool-badge.error { background: #c0392b; }
-    .tool-alert { background: #fdecea; color: #7f1d1d; border: 1px solid #f5c2c0; padding: 6px; border-radius: 6px; margin-top: 6px; display: none; }
+    .tool-alert { background: var(--alert-error-bg); color: var(--alert-error-text); border: 1px solid var(--border-color); padding: 6px; border-radius: 6px; margin-top: 6px; display: none; }
 
     /* Progress */
-    .tool-progress { margin-top: 6px; background: #f1f5f9; border: 1px solid #e5e7eb; height: 8px; border-radius: 999px; overflow: hidden; display: none; }
+    .tool-progress { margin-top: 6px; background: var(--bg-secondary); border: 1px solid var(--border-color); height: 8px; border-radius: 999px; overflow: hidden; display: none; }
     .tool-progress__bar { height: 100%; width: 0%; background: #60a5fa; transition: width 0.2s ease, background-color 0.2s ease; }
     .tool-progress__meta { display: none; margin-top: 4px; font-size: 12px; color: var(--text-secondary); }
 
@@ -279,26 +308,26 @@
     .markdown-body p { margin: 0.5em 0; }
     .markdown-body ul, .markdown-body ol { padding-left: 1.5em; margin: 0.4em 0; }
     .markdown-body li { margin: 0.25em 0; }
-    .markdown-body code { font-family: ui-monospace, 'Courier New', monospace; font-size: 0.88em; background: #f1f5f9; padding: 1px 5px; border-radius: 4px; }
+    .markdown-body code { font-family: ui-monospace, 'Courier New', monospace; font-size: 0.88em; background: var(--bg-secondary); padding: 1px 5px; border-radius: 4px; }
     .markdown-body pre { background: #1e293b; color: #e2e8f0; border-radius: 8px; padding: 12px 14px; overflow-x: auto; margin: 0.6em 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
     .markdown-body pre code { background: transparent; color: inherit; padding: 0; font-size: 0.87em; }
-    .markdown-body blockquote { border-left: 3px solid #c7d2fe; margin: 0.5em 0; padding: 4px 12px; color: var(--text-secondary); background: #f8faff; border-radius: 0 6px 6px 0; }
+    .markdown-body blockquote { border-left: 3px solid var(--border-color); margin: 0.5em 0; padding: 4px 12px; color: var(--text-secondary); background: var(--bg-color); border-radius: 0 6px 6px 0; }
     .markdown-body table { border-collapse: collapse; width: 100%; margin: 0.6em 0; font-size: 0.9em; }
     .markdown-body th, .markdown-body td { border: 1px solid var(--border-color); padding: 6px 10px; }
-    .markdown-body th { background: #f1f5f9; font-weight: 600; }
-    .markdown-body a { color: #4f46e5; text-decoration: underline; overflow-wrap: anywhere; word-break: break-all; }
+    .markdown-body th { background: var(--bg-secondary); font-weight: 600; }
+    .markdown-body a { color: var(--primary-color); text-decoration: underline; overflow-wrap: anywhere; word-break: break-all; }
     .markdown-body hr { border: none; border-top: 1px solid var(--border-color); margin: 0.8em 0; }
     .citation-block {
       margin-top: 0.7rem;
-      border: 1px solid #cbd5e1;
+      border: 1px solid var(--border-color);
       border-radius: 8px;
-      background: #f8fafc;
+      background: var(--bg-color);
       padding: 6px 8px;
     }
     .citation-block summary {
       cursor: pointer;
       font-size: 0.85rem;
-      color: #334155;
+      color: var(--text-primary);
       font-weight: 600;
       user-select: none;
     }
@@ -308,7 +337,7 @@
     }
     .citation-list li { margin: 4px 0; }
     .citation-link {
-      color: #1d4ed8;
+      color: var(--primary-color);
       text-decoration: underline;
       font-size: 0.84rem;
       word-break: break-all;
@@ -316,7 +345,7 @@
     .citation-open-btn {
       border: none;
       background: transparent;
-      color: #1d4ed8;
+      color: var(--primary-color);
       text-decoration: underline;
       font-size: 0.84rem;
       padding: 0;
@@ -325,33 +354,33 @@
       word-break: break-all;
     }
     .citation-copy-btn {
-      border: 1px solid #cbd5e1;
-      background: #fff;
-      color: #334155;
+      border: 1px solid var(--border-color);
+      background: var(--card-bg);
+      color: var(--text-primary);
       border-radius: 999px;
       font-size: 0.78rem;
       padding: 2px 8px;
       cursor: pointer;
     }
-    .citation-copy-btn:hover { background: #f1f5f9; }
+    .citation-copy-btn:hover { background: var(--bg-secondary); }
     .agent-output { margin: 6px 0; }
-    .agent-output-label { display: inline-block; font-size: 0.74rem; font-weight: 700; color: #4f46e5; background: #eef2ff; border-radius: 4px; padding: 1px 6px; margin-bottom: 4px; }
-    .message.user .markdown-body a { color: #c7d2fe; }
+    .agent-output-label { display: inline-block; font-size: 0.74rem; font-weight: 700; color: var(--primary-color); background: var(--accent-bg); border-radius: 4px; padding: 1px 6px; margin-bottom: 4px; }
+    .message.user .markdown-body a { color: var(--primary-color); }
 
     /* routeInfo 樣式 */
     .route-info {
       display: inline-block;
       font-size: 0.75rem;
-      color: #6366f1;
-      background: #eef2ff;
+      color: var(--primary-color);
+      background: var(--accent-bg);
       border-radius: 20px;
       padding: 2px 10px;
       margin-bottom: 8px;
       font-weight: 500;
     }
     .route-info.orchestrator-done {
-      background: linear-gradient(135deg, #d1fae5, #a7f3d0);
-      color: #065f46;
+      background: var(--alert-success-bg);
+      color: var(--alert-success-text);
       font-weight: 700;
     }
 
@@ -359,14 +388,14 @@
     .orchestrator-plan {
       margin: 8px 0 10px;
       padding: 10px 12px;
-      border: 1px solid #c7d2fe;
+      border: 1px solid var(--border-color);
       border-radius: 12px;
-      background: linear-gradient(135deg, #f0f4ff, #eef2ff);
+      background: var(--accent-bg);
       font-size: 0.88rem;
     }
     .orchestrator-plan-header {
       font-weight: 700;
-      color: #4338ca;
+      color: var(--primary-color);
       user-select: none;
       display: flex;
       align-items: center;
@@ -390,19 +419,19 @@
       font-size: 0.74rem;
       font-weight: 700;
       margin-right: 6px;
-      background: #e9ecef;
-      color: #666;
+      background: var(--bg-secondary);
+      color: var(--text-secondary);
       letter-spacing: 0.02em;
     }
-    .agent-task-badge.running { background: #fef3c7; color: #d97706; }
-    .agent-task-badge.done { background: #d1fae5; color: #065f46; }
-    .agent-task-badge.error { background: #fee2e2; color: #991b1b; }
+    .agent-task-badge.running { background: var(--alert-warning-bg); color: var(--alert-warning-text); }
+    .agent-task-badge.done { background: var(--alert-success-bg); color: var(--alert-success-text); }
+    .agent-task-badge.error { background: var(--alert-error-bg); color: var(--alert-error-text); }
     .agent-text-label {
       display: block;
       font-size: 0.74rem;
       font-weight: 700;
-      color: #4f46e5;
-      background: #eef2ff;
+      color: var(--primary-color);
+      background: var(--accent-bg);
       border-radius: 4px;
       padding: 2px 8px;
       margin: 8px 0 4px;
@@ -414,13 +443,13 @@
     .agent-detail summary { list-style: none; }
     .agent-detail summary::before { content: '▶ '; font-size: 0.7rem; }
     .agent-detail[open] summary::before { content: '▼ '; }
-    .agent-markdown { margin: 6px 0 4px; padding: 8px 10px; background: #f8f9fc; border-radius: 8px; border: 1px solid #e5e7eb; }
-    .synthesis-divider { border: none; border-top: 2px solid #c7d2fe; margin: 14px 0 8px; }
+    .agent-markdown { margin: 6px 0 4px; padding: 8px 10px; background: var(--bg-color); border-radius: 8px; border: 1px solid var(--border-color); }
+    .synthesis-divider { border: none; border-top: 2px solid var(--border-color); margin: 14px 0 8px; }
     .synthesis-label {
       font-size: 0.8rem;
       font-weight: 700;
-      color: #4338ca;
-      background: linear-gradient(135deg, #eef2ff, #e0e7ff);
+      color: var(--primary-color);
+      background: var(--accent-bg);
       border-radius: 6px;
       padding: 3px 10px;
       margin-bottom: 8px;
@@ -430,11 +459,11 @@
 
     /* tool card */
     .tool-card {
-      border: 1px solid #e2e8f0;
+      border: 1px solid var(--border-color);
       border-radius: 10px;
       padding: 8px 10px;
       margin: 8px 0;
-      background: #fcfcfe;
+      background: var(--bg-color);
     }
 
     .skill-ui-backdrop {
@@ -451,8 +480,8 @@
     .skill-ui-modal {
       width: min(960px, 96vw);
       max-height: 92vh;
-      background: #fff;
-      border: 1px solid #cbd5e1;
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
       border-radius: 12px;
       box-shadow: 0 20px 42px rgba(15, 23, 42, 0.26);
       display: flex;
@@ -465,35 +494,41 @@
       justify-content: space-between;
       gap: 8px;
       padding: 10px 12px;
-      border-bottom: 1px solid #e2e8f0;
-      background: #f8fafc;
+      border-bottom: 1px solid var(--border-color);
+      background: var(--bg-color);
     }
-    .skill-ui-title { font-weight: 700; color: #1e293b; font-size: 0.95rem; }
+    .skill-ui-title { font-weight: 700; color: var(--text-primary); font-size: 0.95rem; }
     .skill-ui-close {
-      border: 1px solid #cbd5e1;
-      background: #fff;
+      border: 1px solid var(--border-color);
+      background: var(--card-bg);
       border-radius: 8px;
       padding: 4px 10px;
       cursor: pointer;
-      color: #334155;
+      color: var(--text-primary);
     }
     .skill-ui-frame {
       width: 100%;
       height: min(70vh, 760px);
       border: 0;
-      background: #fff;
+      background: var(--card-bg);
     }
 
     @media (max-width: 900px) {
-      .chat-layout { grid-template-columns: 1fr; height: auto; min-height: calc(100vh - 220px); }
-      .chat-container { min-height: calc(100vh - 340px); }
-      .message { max-width: 92%; }
+      .chat-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+      .chat-container { height: clamp(20rem, 66dvh, 42rem); }
+      .chat-history-toggle { display: inline-block; background: var(--bg-secondary); color: var(--text-primary); }
+      .chat-sidebar-header { margin-bottom: 0; }
+      .sidebar:not(.history-open) .chat-history-items { display: none; }
+      .conv-list { max-height: min(22dvh, 10rem); }
+    }
+    @media (max-width: 900px) and (min-height: 600px) {
+      .chat-container { height: 100%; }
     }
     @media (max-width: 600px) {
       .attach-popover {
         left: 0;
         right: auto;
-        bottom: 44px;
+        bottom: 52px;
       }
       .skill-ui-backdrop { padding: 0; }
       .skill-ui-modal {
@@ -503,6 +538,9 @@
         border-radius: 0;
       }
       .skill-ui-frame { height: calc(100vh - 48px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .chat-page :is(.conv-item, .btn-send, .chat-input textarea) { transition: none; }
     }
   </style>
 </head>
@@ -518,33 +556,40 @@
       <a href="/pages/login.html" id="auth-link">登入</a>
     </div>
   </nav>
-  <main class="container">
-    <h2>聊天</h2>
-    <div id="error-message" class="error-message"></div>
-    <div class="agent-selector">
-      <label for="agent-select">選擇代理者：</label>
-      <select id="agent-select">
-        <option value="">請選擇代理者</option>
-      </select>
-    </div>
+  <main class="container chat-page">
+    <header class="chat-page-header">
+      <h2>聊天</h2>
+      <div id="error-message" class="error-message" role="alert"></div>
+      <div class="agent-selector">
+        <label for="agent-select">選擇代理者：</label>
+        <select id="agent-select">
+          <option value="">請選擇代理者</option>
+        </select>
+      </div>
+    </header>
     <div class="chat-layout">
-      <aside class="sidebar">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <h3 style="margin:0;">聊天紀錄</h3>
-          <button id="new-conv" class="btn btn-secondary" type="button">新對話</button>
+      <aside id="chat-sidebar" class="sidebar" aria-labelledby="chat-history-title">
+        <div class="chat-sidebar-header">
+          <h3 id="chat-history-title">聊天紀錄</h3>
+          <div class="chat-history-actions">
+            <button id="chat-history-toggle" class="btn chat-history-toggle" type="button" aria-label="展開聊天紀錄" aria-controls="chat-history-items" aria-expanded="false">展開</button>
+            <button id="new-conv" class="btn btn-secondary" type="button">新對話</button>
+          </div>
         </div>
-        <ul id="conv-list" class="conv-list"></ul>
-        <div id="conv-empty" class="conv-meta" style="display:none; text-align:center; padding: 0.5rem;">尚無聊天紀錄</div>
+        <div id="chat-history-items" class="chat-history-items">
+          <ul id="conv-list" class="conv-list"></ul>
+          <div id="conv-empty" class="conv-meta" style="display:none; text-align:center; padding: 0.5rem;">尚無聊天紀錄</div>
+        </div>
       </aside>
       <section class="chat-container">
-        <div id="chat-messages" class="chat-messages">
-          <p id="chat-initial-hint" style="text-align: center; color: var(--text-secondary);">請選擇代理者開始對話</p>
+        <div id="chat-messages" class="chat-messages" role="region" aria-label="聊天訊息" tabindex="0">
+          <p class="chat-placeholder" role="status">請選擇代理者開始對話</p>
         </div>
         <div id="chat-attachments" class="chat-attachments"></div>
         <form id="chat-form" class="chat-input">
           <div class="chat-input-left">
-            <button id="attach-trigger" class="btn-plus" type="button" title="加入輸入">＋</button>
-            <div id="attach-popover" class="attach-popover" role="menu" aria-hidden="true">
+            <button id="attach-trigger" class="btn-plus" type="button" aria-label="加入附件" aria-controls="attach-popover" aria-expanded="false">＋</button>
+            <div id="attach-popover" class="attach-popover" role="group" aria-label="附件來源" aria-hidden="true">
               <button id="attach-upload" type="button">上傳檔案</button>
               <button id="attach-url" type="button">參考網頁</button>
               <button id="attach-dataset" type="button">使用資料集</button>
@@ -552,8 +597,9 @@
             </div>
             <input id="attach-file-input" type="file" multiple style="display:none;" />
           </div>
-          <textarea id="message-input" rows="2" placeholder="輸入訊息… (Enter 送出，Alt+Enter 換行)" disabled></textarea>
-          <button type="submit" class="btn-send" disabled>送出 ↵</button>
+          <textarea id="message-input" rows="2" aria-label="輸入訊息" aria-describedby="chat-shortcuts" placeholder="輸入訊息…" disabled></textarea>
+          <button type="submit" class="btn-send" disabled>送出</button>
+          <p id="chat-shortcuts" class="chat-shortcuts">Enter 送出，Shift 或 Alt 搭配 Enter 換行</p>
         </form>
       </section>
     </div>
@@ -620,10 +666,10 @@
     const agentSelect = document.getElementById('agent-select');
     const agentSelectorWrap = document.querySelector('.agent-selector');
     const chatMessages = document.getElementById('chat-messages');
-    const chatInitialHint = document.getElementById('chat-initial-hint');
     const convList = document.getElementById('conv-list');
     const convEmpty = document.getElementById('conv-empty');
     const newConvBtn = document.getElementById('new-conv');
+    const historyToggle = document.getElementById('chat-history-toggle');
     const chatForm = document.getElementById('chat-form');
     const messageInput = document.getElementById('message-input');
     const submitBtn = chatForm.querySelector('.btn-send');
@@ -664,14 +710,23 @@
     let googlePickerConfigCache = null;
     let activeSkillUiContext = null;
 
+    historyToggle.addEventListener('click', () => {
+      const expanded = document.getElementById('chat-sidebar').classList.toggle('history-open');
+      historyToggle.setAttribute('aria-expanded', String(expanded));
+      historyToggle.setAttribute('aria-label', expanded ? '收合聊天紀錄' : '展開聊天紀錄');
+      historyToggle.textContent = expanded ? '收合' : '展開';
+    });
+
     function closeAttachPopover() {
       attachPopover.classList.remove('open');
       attachPopover.setAttribute('aria-hidden', 'true');
+      attachTrigger.setAttribute('aria-expanded', 'false');
     }
 
     function openAttachPopover() {
       attachPopover.classList.add('open');
       attachPopover.setAttribute('aria-hidden', 'false');
+      attachTrigger.setAttribute('aria-expanded', 'true');
     }
 
     function toHumanFileSize(bytes) {
@@ -1354,6 +1409,7 @@
 
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
+      if (attachPopover.classList.contains('open')) attachTrigger.focus();
       closeAttachPopover();
       closeUrlDialog();
       closeDatasetDialog();
@@ -1719,7 +1775,7 @@
             routerAgentId = initial;   // 記住主代理 ID
             await selectAgent(initial);
           } else {
-            chatMessages.innerHTML = '<p style="text-align: center; color: var(--text-secondary);">目前沒有可用代理者，請聯絡管理者。</p>';
+            showChatPlaceholder('目前沒有可用代理者，請聯絡管理者');
           }
         } else {
           const initial = agentParam || lastAgent;
@@ -1747,19 +1803,18 @@
         const convUrl = resolveConversationListEndpoint(agentId);
         const response = await api.get(convUrl);
         currentConversations = Array.isArray(response.conversations) ? response.conversations : [];
+        currentConversationId = currentConversations[0]?.id ?? null;
         renderSidebar(currentConversations);
-        if (currentConversations.length > 0) {
-          // 預設載入最新一筆
-          currentConversationId = currentConversations[0].id;
+        if (currentConversationId) {
           // 訊息面板載入中
-          chatMessages.innerHTML = '<p style="text-align: center; color: var(--text-secondary);">載入中…</p>';
+          showChatPlaceholder('正在載入對話…');
           renderMessagesById(currentConversationId);
         } else {
-          chatMessages.innerHTML = '<p style="text-align: center;">可以開始對話了</p>';
+          showChatPlaceholder('輸入訊息以開始對話');
         }
         // 不在前端進行 LLM 暖機，避免主代理或未配置模型造成噪音錯誤
       } catch (error) {
-        chatMessages.innerHTML = '<p style="text-align: center; color: var(--error-color);">載入失敗，請稍後再試</p>';
+        showChatPlaceholder('對話載入失敗，請稍後再試', 'error');
       }
     }
 
@@ -1771,7 +1826,20 @@
     }
 
     function closeAllConversationMenus() {
-      document.querySelectorAll('.conv-menu.open').forEach((el) => el.classList.remove('open'));
+      document.querySelectorAll('.conv-menu.open').forEach((menu) => {
+        menu.classList.remove('open');
+        menu.previousElementSibling.setAttribute('aria-expanded', 'false');
+      });
+    }
+
+    function selectChatHistoryItem(item, conversationId) {
+      currentConversationId = conversationId;
+      renderMessagesById(conversationId);
+      for (const entry of convList.children) {
+        entry.classList.toggle('active', entry === item);
+        entry.querySelector('.conv-select').setAttribute('aria-current', String(entry === item));
+      }
+      closeAllConversationMenus();
     }
 
     function renderSidebar(conversations) {
@@ -1788,26 +1856,19 @@
         const title = snippetTitle(c);
         const meta = c.last_interacted_at ? new Date(c.last_interacted_at).toLocaleString() : '';
         li.innerHTML = `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <div class="conv-title" style="flex:1;">${title}</div>
-            <div class="conv-actions">
-              <button class="btn conv-menu-trigger" data-action="menu" title="操作選單">⋯</button>
-              <div class="conv-menu" data-menu>
-                <button type="button" data-action="rename">更名</button>
-                <button type="button" class="danger" data-action="delete">刪除</button>
-              </div>
+          <button class="conv-select" type="button" aria-current="${c.id === currentConversationId}">
+            <span class="conv-title">${escapeHTML(title)}</span>
+            ${meta ? `<span class="conv-meta">${escapeHTML(meta)}</span>` : ''}
+          </button>
+          <div class="conv-actions">
+            <button class="btn conv-menu-trigger" type="button" data-action="menu" aria-label="對話操作" aria-expanded="false">⋯</button>
+            <div class="conv-menu" data-menu>
+              <button type="button" data-action="rename">更名</button>
+              <button type="button" class="danger" data-action="delete">刪除</button>
             </div>
           </div>
-          <div class="conv-meta">${meta}</div>
         `;
-        li.addEventListener('click', (ev) => {
-          if (ev.target && ev.target.closest && ev.target.closest('.conv-actions')) return;
-          currentConversationId = c.id;
-          renderMessagesById(c.id);
-          Array.from(convList.children).forEach(el => el.classList.remove('active'));
-          li.classList.add('active');
-          closeAllConversationMenus();
-        });
+        li.querySelector('.conv-select').addEventListener('click', () => selectChatHistoryItem(li, c.id));
 
         const menuBtn = li.querySelector('[data-action="menu"]');
         const menuBox = li.querySelector('[data-menu]');
@@ -1815,7 +1876,10 @@
           ev.stopPropagation();
           const willOpen = !menuBox.classList.contains('open');
           closeAllConversationMenus();
-          if (willOpen) menuBox.classList.add('open');
+          if (willOpen) {
+            menuBox.classList.add('open');
+            menuBtn.setAttribute('aria-expanded', 'true');
+          }
         });
 
         li.querySelector('[data-action="rename"]').addEventListener('click', async (ev) => {
@@ -1850,7 +1914,7 @@
               if (currentConversationId) {
                 renderMessagesById(currentConversationId);
               } else {
-                chatMessages.innerHTML = '<p style="text-align: center; color: var(--text-secondary);">可以開始對話了</p>';
+                showChatPlaceholder('輸入訊息以開始對話');
               }
             }
           } catch (e) {
@@ -1973,7 +2037,9 @@
       if (thisRenderRevision !== renderRevision || convId !== currentConversationId) return;
 
       let assistantTurnIndex = 0;
-      chatMessages.innerHTML = (conv.messages || []).map(msg => {
+      const messages = conv.messages || [];
+      if (!messages.length) showChatPlaceholder('輸入訊息以開始對話');
+      else chatMessages.innerHTML = messages.map(msg => {
         let body = `<p>${escapeHTML(msg.content || '')}</p>`;
         if (msg.role === 'assistant') {
           const routeLabel = assistantRouteLabels[assistantTurnIndex] || '';
@@ -1988,7 +2054,7 @@
             : '';
           body = `${routeBanner}${protocolDebug}${renderAssistantMarkdownWithCitations(cleanedAssistantText)}`;
         }
-        return `<div class="message ${msg.role}">${body}<small style="opacity:0.7;">${toLocalTimeStringSafe(msg.timestamp)}</small></div>`;
+        return renderChatMessage(msg.role, body, msg.timestamp);
       }).join('');
       chatMessages.scrollTop = chatMessages.scrollHeight;
 
@@ -2039,7 +2105,26 @@
         dateObj = new Date(`${normalized}Z`);
       }
       if (Number.isNaN(dateObj.getTime())) return '';
-      return dateObj.toLocaleTimeString();
+      return dateObj.toLocaleTimeString('zh-TW');
+    }
+
+    function showChatPlaceholder(message, tone = '') {
+      const placeholder = document.createElement('p');
+      placeholder.className = tone === 'error' ? 'chat-placeholder is-error' : 'chat-placeholder';
+      placeholder.setAttribute('role', 'status');
+      placeholder.textContent = message;
+      chatMessages.replaceChildren(placeholder);
+    }
+
+    function renderChatMessageMeta(role, timestamp) {
+      const label = role === 'user' ? '你' : role === 'assistant' ? '代理者' : '訊息';
+      const time = toLocalTimeStringSafe(timestamp);
+      return `<div class="message-meta"><strong>${label}</strong>${time ? `<span class="message-time">${escapeHTML(time)}</span>` : ''}</div>`;
+    }
+
+    function renderChatMessage(role, body, timestamp) {
+      const roleClass = role === 'user' || role === 'assistant' ? role : 'system';
+      return `<div class="message ${roleClass}">${renderChatMessageMeta(role, timestamp)}${body}</div>`;
     }
 
     function openSkillUi(payload) {
@@ -2227,7 +2312,7 @@
             if (fallbackAssistantText) {
               const box = document.createElement('div');
               box.className = 'message assistant';
-              box.innerHTML = `<p>${escapeHTML(fallbackAssistantText)}</p><small style="opacity:0.7;">${new Date().toLocaleTimeString()}</small>`;
+              box.innerHTML = `${renderChatMessageMeta('assistant', new Date().toISOString())}<p>${escapeHTML(fallbackAssistantText)}</p>`;
               chatMessages.appendChild(box);
               chatMessages.scrollTop = chatMessages.scrollHeight;
             }
@@ -2414,7 +2499,7 @@
         currentAgentId = null;
         messageInput.disabled = true;
         submitBtn.disabled = true;
-        chatMessages.innerHTML = '<p style="text-align: center; color: var(--text-secondary);">請選擇代理者開始對話</p>';
+        showChatPlaceholder('請選擇代理者開始對話');
       }
     });
 
@@ -2487,13 +2572,15 @@
         });
       }
 
+      chatMessages.querySelector('.chat-placeholder')?.remove();
       const userMsg = document.createElement('div');
       userMsg.className = 'message user';
-      userMsg.innerHTML = `<p>${escapeHTML(msg)}</p>${attachmentContext.summaryText ? `<p style="margin-top:6px;font-size:0.8rem;opacity:0.9;">${escapeHTML(attachmentContext.summaryText)}</p>` : ''}`;
+      userMsg.innerHTML = `${renderChatMessageMeta('user', new Date().toISOString())}<p>${escapeHTML(msg)}</p>${attachmentContext.summaryText ? `<p style="margin-top:6px;font-size:0.8rem;opacity:0.9;">${escapeHTML(attachmentContext.summaryText)}</p>` : ''}`;
       chatMessages.appendChild(userMsg);
       // 建立助理訊息區塊
       const assistantMsg = document.createElement('div');
       assistantMsg.className = 'message assistant';
+      assistantMsg.innerHTML = renderChatMessageMeta('assistant');
       const routeInfo = document.createElement('div');
       routeInfo.className = 'route-info';
       routeInfo.textContent = '主代理分派中…';
@@ -2915,7 +3002,7 @@
                       if (!hasAssistant) {
                         const box = document.createElement('div');
                         box.className = 'message assistant';
-                        box.innerHTML = `<p>${escapeHTML(optimisticAssistantText)}</p><small style="opacity:0.7;">${new Date().toLocaleTimeString()}</small>`;
+                        box.innerHTML = `${renderChatMessageMeta('assistant', new Date().toISOString())}<p>${escapeHTML(optimisticAssistantText)}</p>`;
                         chatMessages.appendChild(box);
                         chatMessages.scrollTop = chatMessages.scrollHeight;
                       }
@@ -2980,10 +3067,8 @@
         return;
       }
       renderAttachmentTray();
+      if (autoRoutingMode) showChatPlaceholder('輸入訊息後，系統會由主代理分派');
       loadAgents();
-      if (autoRoutingMode && chatInitialHint) {
-        chatInitialHint.textContent = '可直接開始對話，系統會自動由主代理分派。';
-      }
     }
 
     initializeChatPage().catch((error) => {
