@@ -1,3 +1,7 @@
+import { initializeTheme } from './theme.js';
+
+initializeTheme();
+
 // 動態偵測 API_BASE：
 // - 可用 localStorage.API_BASE 或 ?api_base= 覆蓋（例如 http://127.0.0.1:8000/api）
 // - 在 Vite 開發模式 (port === 5173) 預設指向 http(s)://<當前主機>:8000/api（不限定 localhost）
@@ -403,7 +407,6 @@ function resolveDefaultPageByCapabilities(capabilities) {
         'health_education.content.schedule',
         'health_education.log.read',
         'health_education.import.mcp',
-        'health_education.import.manual',
         'health_education.source_rule.read',
         'health_education.source_rule.create',
         'health_education.source_rule.update',
@@ -601,7 +604,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             'health_education.content.schedule',
             'health_education.log.read',
             'health_education.import.mcp',
-            'health_education.import.manual',
             'health_education.source_rule.read',
             'health_education.source_rule.create',
             'health_education.source_rule.update',

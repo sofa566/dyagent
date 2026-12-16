@@ -1,6 +1,6 @@
 import os
 import json
-from typing import List, Dict, Any, Optional, Literal, Union
+from typing import List, Dict, Any, Optional, Literal
 from pydantic import BaseModel, Field
 from neo4j import GraphDatabase
 from openai import OpenAI

@@ -229,6 +229,7 @@ def test_renal_management_crud_and_search(client, admin_token):
         json={
             'id': 'P888',
             'name': '測試病患',
+            'age': '62',
             'tel_no': '0912345678',
             'id_card': 'Z123456789',
             'med_history': '高血壓病史',
@@ -247,12 +248,14 @@ def test_renal_management_crud_and_search(client, admin_token):
     assert any(item.get('id') == 'P888' for item in items)
     created_item = next(item for item in items if item.get('id') == 'P888')
     assert bool(created_item.get('is_diabetic')) is True
+    assert created_item.get('age') == '62'
 
     update_response = client.put(
         '/api/renals/P888',
         headers={'Authorization': f'Bearer {admin_token}'},
         json={
             'name': '測試病患二號',
+            'age': 63,
             'tel_no': '0999888777',
             'id_card': 'Z123456789',
             'med_history': '高血壓、糖尿病',
@@ -271,6 +274,7 @@ def test_renal_management_crud_and_search(client, admin_token):
     updated_item = next(item for item in by_tel_items if item.get('name') == '測試病患二號')
     assert str(updated_item.get('line_user_id') or '') == 'U_P888'
     assert bool(updated_item.get('is_diabetic')) is False
+    assert updated_item.get('age') == '63'
 
     delete_response = client.delete('/api/renals/P888', headers={'Authorization': f'Bearer {admin_token}'})
     assert delete_response.status_code == 200
@@ -281,6 +285,29 @@ def test_renal_management_crud_and_search(client, admin_token):
     )
     assert list_after_delete.status_code == 200
     assert (list_after_delete.json().get('items') or []) == []
+
+
+def test_renal_age_update_preserves_omitted_value_and_allows_clearing(client, db, admin_token):
+    # 目的：確認未送年齡與主動清空年齡的行為不同。
+    # 為什麼：舊版表單不傳年齡，不能意外覆蓋既有資料。
+    patient = _create_demo_patient(db)
+    patient.age = '62'
+    db.commit()
+    headers = {'Authorization': f'Bearer {admin_token}'}
+
+    response = client.put('/api/renals/P001', headers=headers, json={'name': '測試腎友'})
+    assert response.status_code == 200
+    assert client.get('/api/renals', headers=headers).json()['items'][0]['age'] == '62'
+
+    response = client.put('/api/renals/P001', headers=headers, json={'age': ''})
+    assert response.status_code == 200
+    assert client.get('/api/renals', headers=headers).json()['items'][0]['age'] == ''
+
+
+def test_renal_management_rejects_invalid_age(client, db, admin_token):
+    _create_demo_patient(db)
+    response = client.put('/api/renals/P001', headers={'Authorization': f'Bearer {admin_token}'}, json={'age': -1})
+    assert response.status_code == 400
 
 
 def test_renal_endpoints_forbidden_for_regular_user(client, regular_user_token):

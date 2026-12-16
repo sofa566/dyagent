@@ -8,16 +8,16 @@
   <style>
     .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
     .tab-bar { display: inline-flex; border: 1px solid var(--border-color); border-radius: var(--radius); overflow: hidden; margin: 8px 0 10px; }
-    .tab-btn { border: none; background: #fff; color: var(--text-secondary); padding: 8px 14px; cursor: pointer; }
-    .tab-btn.active { background: var(--primary-color); color: #fff; }
+    .tab-btn { border: none; background: var(--card-bg); color: var(--text-secondary); padding: 8px 14px; cursor: pointer; }
+    .tab-btn.active { background: var(--primary-action); color: #fff; }
     .toolbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
     .hint { color: var(--text-secondary); font-size: 0.9rem; }
     .action-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .status-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; }
-    .status-on { background: #dcfce7; color: #166534; }
-    .status-off { background: #fef2f2; color: #b91c1c; }
-    .group-chip { display: inline-block; background: #e2e8f0; color: #334155; border-radius: 999px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: 0.78rem; }
-    .tree-box { border: 1px solid var(--border-color); border-radius: var(--radius); padding: 8px; max-height: 260px; overflow: auto; background: #fff; }
+    .status-on { background: var(--alert-success-bg); color: var(--alert-success-text); }
+    .status-off { background: var(--alert-error-bg); color: var(--alert-error-text); }
+    .group-chip { display: inline-block; background: var(--bg-secondary); color: var(--text-primary); border-radius: 999px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: 0.78rem; }
+    .tree-box { border: 1px solid var(--border-color); border-radius: var(--radius); padding: 8px; max-height: 260px; overflow: auto; background: var(--card-bg); }
     .tree-box.compact { max-height: 84px; }
   </style>
 </head>

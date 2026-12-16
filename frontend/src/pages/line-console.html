@@ -17,7 +17,7 @@
       padding: 8px;
       margin-bottom: 8px;
       cursor: pointer;
-      background: #fff;
+      background: var(--card-bg);
     }
     .line-session-item-title {
       font-size: 22px;
@@ -30,7 +30,7 @@
     }
     .line-session-item.active {
       border-color: var(--primary-color);
-      background: #eef7ff;
+      background: var(--accent-bg);
     }
     .line-msg-list {
       border: 1px solid var(--border-color);
@@ -39,7 +39,7 @@
       max-height: 520px;
       overflow: auto;
       padding: 10px;
-      background: #fff;
+      background: var(--card-bg);
     }
     .line-msg {
       margin-bottom: 10px;
@@ -47,14 +47,14 @@
       border-radius: 8px;
       border: 1px solid var(--border-color);
     }
-    .line-msg.inbound { background: #f7fbf7; }
+    .line-msg.inbound { background: var(--bg-secondary); }
     .line-msg.outbound {
-      background: #f7f9ff;
+      background: var(--accent-bg);
       border: 1px solid #9bb5e9;
       border-style: solid;
     }
     .line-msg.sender-operator {
-      background: #fff7ef;
+      background: var(--alert-warning-bg);
       border: 1px solid #e8a96b;
       border-style: solid;
     }
@@ -74,7 +74,7 @@
       border-radius: 8px;
       font-size: 14px;
       font-family: inherit;
-      background: #fff;
+      background: var(--card-bg);
     }
     .line-input-row {
       margin-top: 10px;

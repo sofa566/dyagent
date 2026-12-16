@@ -45,16 +45,6 @@ async def list_health_education_contents(
     return health_education_service.list_contents(db=db, status=status, page=page, page_size=page_size)
 
 
-@router.post('/health-education/contents/import-candidates')
-async def import_health_education_candidates(
-    payload: dict = Body(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    _require_health_education_permission(current_user=current_user, db=db, permission_keys=['health_education.import.manual'])
-    return health_education_service.import_candidate_contents(db=db, payload=payload, current_user=current_user)
-
-
 @router.post('/health-education/contents/import-from-mcp')
 async def import_health_education_candidates_from_mcp(
     payload: dict = Body(default={}),

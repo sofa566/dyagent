@@ -6,17 +6,15 @@
   <title>衛教提醒 - dyagent</title>
   <link rel="stylesheet" href="/styles/main.css">
   <style>
-    .panel { border: 1px solid var(--border-color); border-radius: 12px; background: #fff; padding: 14px; margin-bottom: 12px; }
-    .panel h3 { margin-bottom: 10px; color: #1d4d83; }
-    .panel-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-    .panel-title-row h3 { margin-bottom: 0; }
+    .panel { border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg); padding: 14px; margin-bottom: 12px; }
+    .panel h3 { margin-bottom: 10px; color: var(--text-primary); }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
     .row input, .row select, .row textarea { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
     .row textarea { width: 100%; min-height: 80px; }
     .table-wrap { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 10px; }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 8px 10px; border-bottom: 1px solid var(--border-color); text-align: left; white-space: nowrap; }
-    th { background: #f5f8f7; }
+    th { background: var(--bg-secondary); }
     .col-title { width: 34%; min-width: 220px; white-space: normal; word-break: break-word; }
     .col-operations { min-width: 250px; }
     .action-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
@@ -24,25 +22,16 @@
     .pager-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
     .pager-row .btn { min-width: 74px; }
     .pager-info { color: var(--text-secondary); font-size: 13px; }
-    .status-approved { color: #17634f; font-weight: 700; }
-    .status-draft { color: #9f3f1b; font-weight: 700; }
-    .status-rejected { color: #9b1c1c; font-weight: 700; }
+    .status-approved { color: var(--alert-success-text); font-weight: 700; }
+    .status-draft { color: var(--alert-warning-text); font-weight: 700; }
+    .status-rejected { color: var(--alert-error-text); font-weight: 700; }
     .modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: none; align-items: center; justify-content: center; z-index: 1200; }
     .modal-overlay.show { display: flex; }
-    .modal-card { width: min(560px, calc(100vw - 24px)); border-radius: 12px; background: #fff; border: 1px solid var(--border-color); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22); padding: 16px; }
-    .modal-card.wide {
-      width: min(1080px, calc(100vw - 24px));
-      min-width: 760px;
-      min-height: 360px;
-      max-width: calc(100vw - 24px);
-      max-height: calc(100vh - 24px);
-      resize: both;
-      overflow: auto;
-    }
-    .modal-title { margin: 0 0 8px 0; color: #9b1c1c; font-size: 18px; }
-    .modal-title.info { color: #1d4d83; }
+    .modal-card { width: min(560px, calc(100vw - 24px)); border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22); padding: 16px; }
+    .modal-title { margin: 0 0 8px 0; color: var(--alert-error-text); font-size: 18px; }
+    .modal-title.info { color: var(--primary-color); }
     .modal-message { margin: 0; color: var(--text-color); line-height: 1.6; white-space: pre-wrap; }
-    .modal-message code { background: #f3f5f8; border-radius: 4px; padding: 1px 4px; }
+    .modal-message code { background: var(--bg-secondary); border-radius: 4px; padding: 1px 4px; }
     .modal-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
     .agent-output-box { border: 1px solid var(--border-color); border-radius: 8px; background: #f8fafb; padding: 10px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; min-height: 74px; max-height: 240px; overflow: auto; }
     .graph-ingest-table-wrap {
@@ -52,13 +41,13 @@
       margin-top: 8px;
       max-height: 58vh;
     }
-    .graph-ingest-selected-panel { border: 1px solid var(--border-color); border-radius: 10px; padding: 10px; background: #f8fafb; margin-top: 8px; }
+    .graph-ingest-selected-panel { border: 1px solid var(--border-color); border-radius: 10px; padding: 10px; background: var(--bg-color); margin-top: 8px; }
     .graph-ingest-selected-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
     .graph-ingest-selected-item { font-size: 13px; }
     .graph-ingest-selected-item .label { color: var(--text-secondary); display: block; margin-bottom: 2px; }
     .graph-ingest-selected-item .value { color: var(--text-color); word-break: break-word; }
     .graph-ingest-selected-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 8px 0; flex-wrap: wrap; }
-    .graph-ingest-selected-actions .left { color: #1d4d83; font-size: 13px; }
+    .graph-ingest-selected-actions .left { color: var(--primary-color); font-size: 13px; }
     .graph-ingest-selected-actions .right { display: flex; gap: 6px; flex-wrap: wrap; }
     .graph-ingest-selected-actions .btn { padding: 4px 8px; font-size: 12px; min-height: 28px; }
     .graph-ingest-cypher-header { display: flex; align-items: center; justify-content: flex-start; gap: 1em; margin-bottom: 4px; flex-wrap: wrap; }
@@ -74,7 +63,7 @@
       line-height: 1.45;
       border: 1px solid var(--border-color);
       border-radius: 8px;
-      background: #f8fafb;
+      background: var(--bg-color);
       padding: 8px;
       resize: vertical;
       white-space: pre;
@@ -88,26 +77,28 @@
       line-height: 1.45;
       border: 1px solid var(--border-color);
       border-radius: 8px;
-      background: #f8fafb;
+      background: var(--bg-color);
       padding: 8px;
       white-space: pre;
       overflow: auto;
     }
-    .graph-result-toggle { cursor: pointer; color: #1d4d83; user-select: none; }
+    .graph-result-toggle { cursor: pointer; color: var(--primary-color); user-select: none; }
     .is-hidden { display: none; }
     .graph-ingest-result-cell { min-width: 300px; white-space: normal; }
-    .graph-ingest-readonly-details pre { margin-top: 8px; max-height: 220px; overflow: auto; background: #f8fafb; border: 1px solid var(--border-color); border-radius: 8px; padding: 8px; font-size: 12px; line-height: 1.5; }
+    .graph-ingest-readonly-details pre { margin-top: 8px; max-height: 220px; overflow: auto; background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 8px; padding: 8px; font-size: 12px; line-height: 1.5; }
     .graph-ingest-row-selectable { cursor: pointer; }
-    .graph-ingest-row-selected { background: #eef5fb; }
+    .graph-ingest-row-selected { background: var(--accent-bg); }
     .graph-ingest-row-disabled { opacity: 0.65; }
-    .hint-box { margin: 6px 0 10px 0; border-left: 4px solid #1d4d83; background: #eef5fb; padding: 10px; font-size: 13px; color: #26415e; line-height: 1.5; }
-    .tab-switcher { display: inline-flex; border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; margin-bottom: 10px; }
-    .tab-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .tab-button { border: none; background: #eef2f6; padding: 9px 14px; font-size: 14px; color: #37506d; cursor: pointer; }
+    .hint-box { margin: 6px 0 10px 0; border-left: 4px solid var(--primary-color); background: var(--accent-bg); padding: 10px; font-size: 13px; color: var(--text-primary); line-height: 1.5; }
+    .tab-switcher { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; margin-bottom: 10px; }
+    .tab-button { border: none; background: var(--bg-secondary); padding: 9px 14px; font-size: 14px; color: var(--text-primary); cursor: pointer; }
     .tab-button + .tab-button { border-left: 1px solid var(--border-color); }
     .tab-button.active { background: #1d4d83; color: #fff; font-weight: 700; }
+    .tab-button:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -2px; }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
+    .article-delivery-logs { margin: 12px 0 0; }
+    .source-rules-frame { display: block; width: 100%; height: clamp(360px, 70vh, 760px); border: 0; }
     .panel .btn { transition: transform 0.08s ease, box-shadow 0.12s ease, opacity 0.12s ease; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.2); }
     .panel .btn:hover { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.26); }
     .panel .btn:active { transform: translateY(1px) scale(0.99); box-shadow: 0 0 0 rgba(0, 0, 0, 0.15); }
@@ -120,7 +111,7 @@
       border-radius: 8px;
       padding: 8px 10px;
       font-size: 14px;
-      background: #fff;
+      background: var(--card-bg);
       cursor: pointer;
     }
     .query-dropdown-panel {
@@ -131,7 +122,7 @@
       width: 100%;
       border: 1px solid var(--border-color);
       border-radius: 8px;
-      background: #fff;
+      background: var(--card-bg);
       box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
       z-index: 1400;
       max-height: 260px;
@@ -150,13 +141,13 @@
     .query-grid-header {
       position: sticky;
       top: 0;
-      background: #f5f8f7;
+      background: var(--bg-secondary);
       font-weight: 700;
-      color: #294a66;
+      color: var(--text-primary);
       z-index: 1;
     }
     .query-grid-option { cursor: pointer; }
-    .query-grid-option:hover { background: #eef5fb; }
+    .query-grid-option:hover { background: var(--accent-bg); }
     .query-grid-empty { color: var(--text-secondary); }
     .query-combo-actions { display: inline-flex; gap: 6px; align-items: center; }
   </style>
@@ -182,15 +173,13 @@
     <div id="success-message" class="success-message"></div>
 
     <section class="panel">
-      <div class="tab-toolbar">
-        <div class="tab-switcher" role="tablist" aria-label="新增文章方式">
-          <button id="tab-agent-import" class="tab-button active" data-tab="agent" role="tab" aria-selected="true">MCP搜尋匯入</button>
-          <button id="tab-manual-create" class="tab-button" data-tab="manual" role="tab" aria-selected="false">手動新增文章</button>
-        </div>
-        <button id="btn-open-source-rules" class="btn btn-secondary">搜尋網站維護</button>
+      <div id="health-create-tabs" class="tab-switcher" role="tablist" aria-label="文章新增與來源維護">
+        <button id="tab-agent-import" class="tab-button active" type="button" role="tab" aria-selected="true" aria-controls="tab-panel-agent">MCP搜尋匯入</button>
+        <button id="tab-manual-create" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-manual" tabindex="-1">手動新增文章</button>
+        <button id="tab-source-rules" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-source-rules" tabindex="-1">搜尋網站維護</button>
       </div>
 
-      <div id="tab-panel-agent" class="tab-panel active" role="tabpanel">
+      <div id="tab-panel-agent" class="tab-panel active" role="tabpanel" aria-labelledby="tab-agent-import">
         <h3>MCP搜尋匯入</h3>
         <div id="source-policy-note" style="margin-bottom:8px;color:var(--text-secondary);">來源規則載入中...</div>
         <div class="row">
@@ -234,19 +223,15 @@
           <input id="candidate-search-limit" type="number" value="10" min="1" max="10" placeholder="筆數" style="width: 72px;">
         </div>
         <div class="row">
-          <textarea id="candidate-json-text" placeholder='貼上候選內容 JSON 陣列，例如 [{"title":"...","source_name":"...","source_url":"https://...","summary":"...","tags":["飲食"]}]'></textarea>
-        </div>
-        <div class="row">
           <button id="btn-import-from-mcp" class="btn btn-secondary">搜尋下一批並匯入</button>
           <button id="btn-import-from-mcp-reset" class="btn btn-secondary">重新開始搜尋並匯入</button>
-          <button id="btn-import-candidates" class="btn btn-primary">批次匯入候選</button>
         </div>
         <div class="row">
           <div id="mcp-query-state-note" style="width:100%;color:var(--text-secondary);font-size:13px;">目前搜尋進度：尚未執行</div>
         </div>
       </div>
 
-      <div id="tab-panel-manual" class="tab-panel" role="tabpanel">
+      <div id="tab-panel-manual" class="tab-panel" role="tabpanel" aria-labelledby="tab-manual-create">
         <h3>手動新增文章</h3>
         <div class="hint-box">
           這裡是手動新增「已找到的衛教文章」到候選池。<br>
@@ -263,13 +248,17 @@
           <button id="btn-create-content" class="btn btn-primary">新增草稿</button>
         </div>
       </div>
+      <div id="tab-panel-source-rules" class="tab-panel" role="tabpanel" aria-labelledby="tab-source-rules">
+        <iframe id="source-rules-frame" class="source-rules-frame" title="搜尋網站維護" data-src="/pages/health-source-rules.html"></iframe>
+      </div>
     </section>
 
     <section class="panel">
-      <div class="panel-title-row">
-        <h3>文章內容列表</h3>
-        <button id="btn-open-graph-ingest" class="btn btn-secondary">圖形庫編輯</button>
+      <div id="health-content-tabs" class="tab-switcher" role="tablist" aria-label="文章內容與入庫">
+        <button id="tab-article-list" class="tab-button active" type="button" role="tab" aria-selected="true" aria-controls="tab-panel-article-list">文章內容列表</button>
+        <button id="tab-graph-ingest" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-graph-ingest" tabindex="-1">文章萃取入庫</button>
       </div>
+      <div id="tab-panel-article-list" class="tab-panel active" role="tabpanel" aria-labelledby="tab-article-list">
       <div class="row">
         <label for="filter-status">狀態</label>
         <select id="filter-status">
@@ -306,54 +295,31 @@
         <span id="content-page-info" class="pager-info">第 1 / 1 頁，共 0 筆</span>
         <button id="btn-content-next-page" class="btn btn-secondary">下一頁</button>
       </div>
-    </section>
-
-    <section class="panel">
-      <h3>最近發送紀錄</h3>
-      <div id="delivery-log-note">請先在列表點擊「查看紀錄」。</div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>病患</th>
-              <th>狀態</th>
-              <th>對象規則</th>
-              <th>觸發來源</th>
-              <th>時間</th>
-              <th>細節</th>
-            </tr>
-          </thead>
-          <tbody id="delivery-log-table-body"><tr><td colspan="6">尚未載入</td></tr></tbody>
-        </table>
+      <section class="panel article-delivery-logs">
+        <h3>最近發送紀錄</h3>
+        <div id="delivery-log-note">請先在列表點擊「查看紀錄」。</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>病患</th>
+                <th>狀態</th>
+                <th>對象規則</th>
+                <th>觸發來源</th>
+                <th>時間</th>
+                <th>細節</th>
+              </tr>
+            </thead>
+            <tbody id="delivery-log-table-body"><tr><td colspan="6">尚未載入</td></tr></tbody>
+          </table>
+        </div>
+      </section>
       </div>
-    </section>
-  </main>
 
-  <div id="error-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="error-modal-title">
-    <div class="modal-card">
-      <h3 id="error-modal-title" class="modal-title">操作失敗</h3>
-      <p id="error-modal-message" class="modal-message">發生未知錯誤</p>
-      <div class="modal-actions">
-        <button id="error-modal-close" class="btn btn-primary">我知道了</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="result-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
-    <div class="modal-card">
-      <h3 id="result-modal-title" class="modal-title info">匯入結果</h3>
-      <p id="result-modal-message" class="modal-message">尚無結果</p>
-      <div class="modal-actions">
-        <button id="result-modal-close" class="btn btn-primary">我知道了</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="graph-ingest-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="graph-ingest-modal-title">
-    <div class="modal-card wide">
-      <h3 id="graph-ingest-modal-title" class="modal-title info">圖形庫入庫除錯</h3>
-      <p id="graph-ingest-modal-message" class="modal-message">載入中...</p>
+      <div id="tab-panel-graph-ingest" class="tab-panel" role="tabpanel" aria-labelledby="tab-graph-ingest">
+      <p id="graph-ingest-status" class="modal-message" role="status">尚未載入</p>
       <div class="hint-box" style="margin-top:8px; margin-bottom: 8px;">
+        首先選取列表中狀態為 <strong>success</strong> 的一筆，就可開啟 Cypher 指令。按下「執行」即可執行新增或查詢等命令。<br>
         結果說明：<br>
         1) <strong>nodes</strong>：抽取後有效節點數量。<br>
         2) <strong>relations</strong>：抽取後有效關係數量。<br>
@@ -432,9 +398,30 @@
           <tbody id="graph-ingest-table-body"><tr><td colspan="6">尚未載入</td></tr></tbody>
         </table>
       </div>
-      <div class="modal-actions" style="gap:8px;">
-        <button id="graph-ingest-modal-refresh" class="btn btn-secondary">重新整理</button>
-        <button id="graph-ingest-modal-close" class="btn btn-primary">關閉</button>
+      <div class="row" style="margin-top: 12px;">
+        <button id="graph-ingest-refresh" class="btn btn-secondary" type="button">重新整理</button>
+      </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="error-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="error-modal-title">
+    <div class="modal-card">
+      <h3 id="error-modal-title" class="modal-title">操作失敗</h3>
+      <p id="error-modal-message" class="modal-message">發生未知錯誤</p>
+      <div class="modal-actions">
+        <button id="error-modal-close" class="btn btn-primary">我知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="result-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="result-modal-title">
+    <div class="modal-card">
+      <h3 id="result-modal-title" class="modal-title info">匯入結果</h3>
+      <p id="result-modal-message" class="modal-message">尚無結果</p>
+      <div class="modal-actions">
+        <button id="result-modal-close" class="btn btn-primary">我知道了</button>
       </div>
     </div>
   </div>
@@ -457,6 +444,8 @@
       graphIngestRowsById: {},
       graphIngestCypherPlanByJobId: {},
       graphIngestSelectedJobId: '',
+      graphIngestLoaded: false,
+      graphIngestLoading: false,
       graphResultExpanded: false,
       graphQueryExpanded: false,
       graphUpsertExpanded: false,
@@ -476,25 +465,64 @@
       'health_education.content.schedule',
       'health_education.log.read',
       'health_education.import.mcp',
-      'health_education.import.manual',
       'health_education.source_rule.read',
       'health_education.source_rule.create',
       'health_education.source_rule.update',
       'health_education.source_rule.delete',
     ];
 
-    function switchCreateTab(tabName) {
-      const isAgentTab = tabName === 'agent';
-      const agentTabButton = document.getElementById('tab-agent-import');
-      const manualTabButton = document.getElementById('tab-manual-create');
-      const agentPanel = document.getElementById('tab-panel-agent');
-      const manualPanel = document.getElementById('tab-panel-manual');
-      agentTabButton.classList.toggle('active', isAgentTab);
-      manualTabButton.classList.toggle('active', !isAgentTab);
-      agentTabButton.setAttribute('aria-selected', isAgentTab ? 'true' : 'false');
-      manualTabButton.setAttribute('aria-selected', isAgentTab ? 'false' : 'true');
-      agentPanel.classList.toggle('active', isAgentTab);
-      manualPanel.classList.toggle('active', !isAgentTab);
+    function activateHealthTab(tabs, selectedTab) {
+      for (const tab of tabs) {
+        const active = tab === selectedTab;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).classList.toggle('active', active);
+      }
+    }
+
+    function bindHealthTabs(tabListId, onSelect) {
+      // 目的：為各分頁組註冊滑鼠與鍵盤切換。
+      // 為什麼：兩組分頁互不影響，且移動焦點不應立即載入資料。
+      const tabList = document.getElementById(tabListId);
+      const tabs = [...tabList.querySelectorAll('[role="tab"]')];
+      for (const tab of tabs) {
+        tab.addEventListener('click', () => {
+          if (tab.getAttribute('aria-selected') === 'true') return;
+          activateHealthTab(tabs, tab);
+          onSelect(tab.id);
+        });
+      }
+      tabList.addEventListener('keydown', (event) => handleHealthTabKeydown(event, tabs));
+    }
+
+    function handleHealthTabKeydown(event, tabs) {
+      // 目的：依分頁順序移動焦點，讓使用者決定是否選取。
+      // 為什麼：文章入庫與網站維護只在啟用後才載入。
+      const index = tabs.indexOf(event.target);
+      if (index < 0) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        event.target.click();
+        return;
+      }
+      const targets = {
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      };
+      if (!Object.hasOwn(targets, event.key)) return;
+      event.preventDefault();
+      tabs[targets[event.key]].focus();
+    }
+
+    function handleCreateTabSelection(tabId) {
+      const frame = document.getElementById('source-rules-frame');
+      if (tabId === 'tab-source-rules' && !frame.hasAttribute('src')) frame.src = frame.dataset.src;
+      if (tabId === 'tab-agent-import' && frame.hasAttribute('src')) {
+        loadSourcePolicy().catch((error) => showErrorModal(error.message || '更新來源規則失敗'));
+      }
     }
 
     function showErrorModal(message) {
@@ -629,10 +657,6 @@
 
     function closeResultModal() {
       document.getElementById('result-modal').classList.remove('show');
-    }
-
-    function closeGraphIngestModal() {
-      document.getElementById('graph-ingest-modal').classList.remove('show');
     }
 
     function formatSkippedReason(reason) {
@@ -1117,7 +1141,7 @@
       const payload = await api.get(`/health-education/graph-ingest-jobs?${query.toString()}`);
       const rows = Array.isArray(payload.items) ? payload.items : [];
       const filterLabel = selectedStatus || '全部';
-      document.getElementById('graph-ingest-modal-message').textContent = `顯示所有文章，狀態篩選：${filterLabel}，最近 ${rows.length} 筆`;
+      document.getElementById('graph-ingest-status').textContent = `顯示所有文章，狀態篩選：${filterLabel}，最近 ${rows.length} 筆`;
       renderGraphIngestRows(rows);
     }
 
@@ -1191,18 +1215,23 @@
       }
     }
 
-    async function openGraphIngestModal() {
-      document.getElementById('graph-ingest-modal').classList.add('show');
-      document.getElementById('graph-ingest-status-filter').value = '';
-      document.getElementById('graph-ingest-modal-message').textContent = '載入中...';
+    async function loadGraphIngestTab() {
+      // 目的：首次開啟文章萃取入庫時載入任務。
+      // 為什麼：切換分頁不應清除已選任務；載入失敗時仍可切回重試。
+      if (state.graphIngestLoaded || state.graphIngestLoading) return;
+      state.graphIngestLoading = true;
+      document.getElementById('graph-ingest-status').textContent = '載入中…';
       document.getElementById('graph-ingest-table-body').innerHTML = '<tr><td colspan="6">載入中...</td></tr>';
       clearGraphIngestSelection();
       try {
         await loadGraphIngestJobs();
+        state.graphIngestLoaded = true;
       } catch (error) {
-        document.getElementById('graph-ingest-modal-message').textContent = error.message || '載入失敗';
+        document.getElementById('graph-ingest-status').textContent = error.message || '載入失敗';
         document.getElementById('graph-ingest-table-body').innerHTML = '<tr><td colspan="6">載入失敗</td></tr>';
         clearGraphIngestSelection();
+      } finally {
+        state.graphIngestLoading = false;
       }
     }
 
@@ -1251,25 +1280,6 @@
       });
       showSuccess('已新增衛教草稿');
       document.getElementById('filter-status').value = 'draft';
-      await loadContents(1);
-    }
-
-    async function importCandidates() {
-      const rawText = String(document.getElementById('candidate-json-text').value || '').trim();
-      if (!rawText) {
-        throw new Error('請先貼上 Agent 候選 JSON');
-      }
-      let items;
-      try {
-        items = JSON.parse(rawText);
-      } catch {
-        throw new Error('候選 JSON 格式錯誤，請確認為陣列格式');
-      }
-      if (!Array.isArray(items)) {
-        throw new Error('候選 JSON 必須是陣列格式');
-      }
-      const response = await api.post('/health-education/contents/import-candidates', { agent_name: 'mcp-firecrawl-search', items });
-      showImportResultModal(response, '批次匯入完成');
       await loadContents(1);
     }
 
@@ -1429,16 +1439,6 @@
       });
     });
 
-    document.getElementById('btn-import-candidates').addEventListener('click', async (event) => {
-      await withButtonLoading(event.currentTarget, async () => {
-        try {
-          await importCandidates();
-        } catch (error) {
-          showErrorModal(error.message || '批次匯入失敗');
-        }
-      });
-    });
-
     document.getElementById('btn-import-from-mcp').addEventListener('click', async (event) => {
       await withButtonLoading(event.currentTarget, async () => {
         try {
@@ -1530,21 +1530,11 @@
 
     document.getElementById('error-modal-close').addEventListener('click', closeErrorModal);
     document.getElementById('result-modal-close').addEventListener('click', closeResultModal);
-    document.getElementById('tab-agent-import').addEventListener('click', () => switchCreateTab('agent'));
-    document.getElementById('tab-manual-create').addEventListener('click', () => switchCreateTab('manual'));
-    document.getElementById('btn-open-source-rules').addEventListener('click', () => {
-      const popup = window.open('/pages/health-source-rules.html', 'health-source-rules', 'width=980,height=760');
-      if (!popup) {
-        window.open('/pages/health-source-rules.html', '_blank');
-      }
+    bindHealthTabs('health-create-tabs', handleCreateTabSelection);
+    bindHealthTabs('health-content-tabs', (tabId) => {
+      if (tabId === 'tab-graph-ingest') loadGraphIngestTab();
     });
-    document.getElementById('btn-open-graph-ingest').addEventListener('click', async (event) => {
-      await withButtonLoading(event.currentTarget, async () => {
-        await openGraphIngestModal();
-      });
-    });
-    document.getElementById('graph-ingest-modal-close').addEventListener('click', closeGraphIngestModal);
-    document.getElementById('graph-ingest-modal-refresh').addEventListener('click', async (event) => {
+    document.getElementById('graph-ingest-refresh').addEventListener('click', async (event) => {
       await withButtonLoading(event.currentTarget, async () => {
         await loadGraphIngestJobs();
       });
@@ -1627,16 +1617,10 @@
         closeResultModal();
       }
     });
-    document.getElementById('graph-ingest-modal').addEventListener('click', (event) => {
-      if (event.target && event.target.id === 'graph-ingest-modal') {
-        closeGraphIngestModal();
-      }
-    });
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         closeErrorModal();
         closeResultModal();
-        closeGraphIngestModal();
         closeQueryStateDropdown();
       }
     });
@@ -1702,7 +1686,6 @@
       if (!hasAnyPermission(capabilities, canAccessWith)) {
         throw new Error('你沒有衛教提醒權限（需要 health_education.* 權限）。');
       }
-      switchCreateTab('agent');
       updateMcpQueryStateNote(null);
       await loadQueryStateRows();
       await Promise.all([loadSourcePolicy(), loadContents()]);
